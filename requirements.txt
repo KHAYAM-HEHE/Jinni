@@ -1,0 +1,10 @@
+prompt_toolkit>=3.0
+numpy
+scikit-learn
+pygments
+tokenizers
+safetensors
+huggingface_hub
+# optional: the local generator model (✦ suggestions)
+torch
+transformers

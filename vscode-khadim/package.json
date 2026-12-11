@@ -1,0 +1,88 @@
+{
+  "name": "khadim-terminal",
+  "displayName": "Khadim Terminal",
+  "description": "A local natural-language shell: type what you want, get a faded suggestion, press → to make it a real command. Learns your habits, runs fully offline.",
+  "version": "0.1.0",
+  "publisher": "khadim-local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "terminal",
+    "shell",
+    "natural language",
+    "powershell",
+    "offline"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onTerminalProfile:khadim.terminal"
+  ],
+  "contributes": {
+    "terminal": {
+      "profiles": [
+        {
+          "id": "khadim.terminal",
+          "title": "Khadim",
+          "icon": "sparkle"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "khadim.open",
+        "title": "Open Terminal",
+        "category": "Khadim",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "khadim.makeDefault",
+        "title": "Make Khadim the Default Terminal",
+        "category": "Khadim"
+      },
+      {
+        "command": "khadim.restoreDefault",
+        "title": "Stop Using Khadim as the Default Terminal",
+        "category": "Khadim"
+      },
+      {
+        "command": "khadim.editCommands",
+        "title": "Edit My Commands (commands.json)",
+        "category": "Khadim"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "khadim.open",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k"
+      }
+    ],
+    "configuration": {
+      "title": "Khadim",
+      "properties": {
+        "khadim.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Python used to run Khadim. Empty: the Python recorded when the extension was installed, else `python`."
+        },
+        "khadim.shell": {
+          "type": "string",
+          "enum": ["", "ps", "cmd", "bash"],
+          "enumDescriptions": ["Khadim's saved choice (PowerShell by default)", "PowerShell", "cmd.exe", "bash (WSL, else Git Bash)"],
+          "default": "",
+          "description": "Which shell Khadim generates and runs commands for. You can also switch inside Khadim with :ps, :cmd, :bash."
+        },
+        "khadim.localModel": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use the small local language model for an extra suggestion (about 1 GB, CPU)."
+        }
+      }
+    }
+  }
+}
