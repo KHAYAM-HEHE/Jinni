@@ -6,10 +6,10 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault("KHADIM_HOME", tempfile.mkdtemp(prefix="khadim_eval_"))
+os.environ.setdefault("JINNI_HOME", tempfile.mkdtemp(prefix="jinni_eval_"))
 
-from khadim.engine import Engine
-from khadim.retriever import Memory, Retriever
+from jinni.engine import Engine
+from jinni.retriever import Memory, Retriever
 
 # (query, expected entry id, substrings that must appear in the PowerShell command)
 CASES = [
@@ -75,6 +75,10 @@ CASES = [
     ("install requests", "pip_install", ["requests"]),
     ("install dependencies from requirements file", "pip_req", []),
     ("run script.py", "py_run", ["script.py"]),
+    ("compile main.cpp with g++", "cpp_compile", ["main.cpp"]),
+    ("compile and run my c++ program", "cpp_run", []),
+    ("gcc compile hello.c", "c_compile", ["hello.c"]),
+    ("build the cmake project", "cmake_build", []),
     ("start the dev server", "npm_run", ["dev"]),
     ("list docker containers", "docker_ps", []),
     ("bring the compose stack up", "compose_up", []),
@@ -90,8 +94,8 @@ CASES = [
 
 def main():
     dense = "--dense" in sys.argv
-    mem = Memory(os.path.join(os.environ["KHADIM_HOME"], "mem.jsonl"))
-    r = Retriever(mem, os.path.join(os.environ["KHADIM_HOME"], "cache"))
+    mem = Memory(os.path.join(os.environ["JINNI_HOME"], "mem.jsonl"))
+    r = Retriever(mem, os.path.join(os.environ["JINNI_HOME"], "cache"))
     if dense:
         r.start_dense().join()
         print("dense:", r.dense_status, r.embedder.error or "")

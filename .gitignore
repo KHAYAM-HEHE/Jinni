@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+*.log
+.pytest_cache/
+# the dev build of the VS Code extension records local paths; never commit it
+vscode-jinni/engine.json
+vscode-jinni/engine/

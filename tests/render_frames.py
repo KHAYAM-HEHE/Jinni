@@ -8,15 +8,15 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault("KHADIM_HOME", tempfile.mkdtemp(prefix="khadim_render_"))
+os.environ.setdefault("JINNI_HOME", tempfile.mkdtemp(prefix="jinni_render_"))
 
 import pyte
 from prompt_toolkit.data_structures import Size
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output.vt100 import Vt100_Output
 
-from khadim.shell import Shell
-from khadim.ui import ShellUI
+from jinni.shell import Shell
+from jinni.ui import ShellUI
 
 RIGHT, LEFT, UP, DOWN = "\x1b[C", "\x1b[D", "\x1b[A", "\x1b[B"
 COLS, ROWS = 110, 14

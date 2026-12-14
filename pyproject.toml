@@ -1,13 +1,28 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "khadim"
-version = "0.1.0"
-description = "A natural-language, slot-filling, RAG-backed shell for cmd, PowerShell and bash/WSL"
+name = "jinni-shell"              # `jinni` is taken on PyPI; the command and the import name are still `jinni`
+version = "0.4.0"
+description = "A local, natural-language shell: type what you want, get a faded ghost command, press → to make it real. Learns your habits, reads your project, runs offline."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
+authors = [{ name = "KHAYAM-HEHE" }]
+keywords = ["shell", "terminal", "cli", "natural-language", "powershell", "wsl", "rag", "offline", "llm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Shells",
+    "Topic :: Terminals",
+]
 dependencies = [
     "prompt_toolkit>=3.0",
     "numpy",
@@ -19,13 +34,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-ai = ["torch", "transformers"]
+ai = ["torch", "transformers"]      # the optional local model (Qwen2.5-Coder-0.5B) for an extra suggestion
+dev = ["pyte", "pywinpty; sys_platform == 'win32'", "pillow", "build"]
+
+[project.urls]
+Homepage = "https://github.com/KHAYAM-HEHE/Jinni"
+Issues = "https://github.com/KHAYAM-HEHE/Jinni/issues"
 
 [project.scripts]
-khadim = "khadim.shell:main"
+jinni = "jinni.shell:main"
 
 [tool.setuptools]
-packages = ["khadim"]
+packages = ["jinni"]
 
 [tool.setuptools.package-data]
-khadim = ["data/*.npy"]
+jinni = ["data/*.npy"]

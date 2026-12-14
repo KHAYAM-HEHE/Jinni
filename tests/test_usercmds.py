@@ -8,10 +8,10 @@ from contextlib import redirect_stdout
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-os.environ["KHADIM_HOME"] = tempfile.mkdtemp(prefix="khadim_uc_")
+os.environ["JINNI_HOME"] = tempfile.mkdtemp(prefix="jinni_uc_")
 
-from khadim.usercmds import MissingArgs, UserCommandError, UserCommands, parse_definition  # noqa: E402
-from khadim.slots import guess_entry_file  # noqa: E402
+from jinni.usercmds import MissingArgs, UserCommandError, UserCommands, parse_definition  # noqa: E402
+from jinni.slots import guess_entry_file  # noqa: E402
 
 fails = []
 
@@ -37,7 +37,7 @@ for bad in ("go", "go=echo x", "cd = echo hi", "9x = echo"):
         pass
 
 # ---------------- calling / expanding
-store = UserCommands(os.path.join(os.environ["KHADIM_HOME"], "commands.json"))
+store = UserCommands(os.path.join(os.environ["JINNI_HOME"], "commands.json"))
 store.add(uc)
 store.add(parse_definition("build = echo building", "ps"))
 store.add(parse_definition("ship target = build && echo deploying {target}", "ps"))
@@ -64,7 +64,7 @@ except UserCommandError:
 check(UserCommands(store.path).get("GO") is not None, "persisted + case-insensitive")
 
 # ---------------- through the real shell (runs PowerShell)
-from khadim.shell import Shell  # noqa: E402
+from jinni.shell import Shell  # noqa: E402
 
 sh = Shell("ps", ai=False, dense=False)
 out = io.StringIO()

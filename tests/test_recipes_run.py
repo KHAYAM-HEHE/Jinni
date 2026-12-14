@@ -10,9 +10,9 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from khadim.executor import Executor
-from khadim.kb import by_id
-from khadim.slots import Filled, render
+from jinni.executor import Executor
+from jinni.kb import by_id
+from jinni.slots import Filled, render
 
 # recipe id -> slot values (None = use defaults)
 SAFE = {
@@ -40,7 +40,7 @@ LENIENT = {"find_dupes", "find_empty", "which", "ziplist", "tree", "csv_view", "
 
 
 def sandbox() -> str:
-    d = tempfile.mkdtemp(prefix="khadim_recipes_")
+    d = tempfile.mkdtemp(prefix="jinni_recipes_")
     os.makedirs(os.path.join(d, "sub"))
     with open(os.path.join(d, "notes.txt"), "w") as f:
         f.write("hello world\nsecond line\nhello again\n")

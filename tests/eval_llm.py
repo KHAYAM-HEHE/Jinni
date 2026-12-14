@@ -6,9 +6,9 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault("KHADIM_HOME", tempfile.mkdtemp(prefix="khadim_llm_"))
+os.environ.setdefault("JINNI_HOME", tempfile.mkdtemp(prefix="jinni_llm_"))
 
-from khadim.shell import Shell
+from jinni.shell import Shell
 
 QUERIES = [
     "show me everything thats eating my ram",

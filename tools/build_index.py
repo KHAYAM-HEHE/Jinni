@@ -1,7 +1,7 @@
-"""Precompute the KB's dense embeddings into khadim/data so first launch is instant.
+"""Precompute the KB's dense embeddings into jinni/data so first launch is instant.
 
-Run after editing khadim/kb.py:   python tools/build_index.py
-(Not required - Khadim computes and caches them itself - just faster on first start.)
+Run after editing jinni/kb.py:   python tools/build_index.py
+(Not required - Jinni computes and caches them itself - just faster on first start.)
 """
 
 import glob
@@ -13,9 +13,9 @@ sys.path.insert(0, ROOT)
 
 import numpy as np
 
-from khadim.retriever import Memory, Retriever
+from jinni.retriever import Memory, Retriever
 
-data = os.path.join(ROOT, "khadim", "data")
+data = os.path.join(ROOT, "jinni", "data")
 os.makedirs(data, exist_ok=True)
 for old in glob.glob(os.path.join(data, "kb_emb_*.npy")):
     os.remove(old)

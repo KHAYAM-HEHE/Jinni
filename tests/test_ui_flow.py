@@ -7,13 +7,13 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["KHADIM_HOME"] = tempfile.mkdtemp(prefix="khadim_test_")
+os.environ["JINNI_HOME"] = tempfile.mkdtemp(prefix="jinni_test_")
 
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
-from khadim.shell import Shell
-from khadim.ui import ShellUI, PROMPT, GHOST, SOLID
+from jinni.shell import Shell
+from jinni.ui import ShellUI, PROMPT, GHOST, SOLID
 
 RIGHT, LEFT, UP, DOWN = "\x1b[C", "\x1b[D", "\x1b[A", "\x1b[B"
 ENTER, ESC, TAB, BKSP = "\r", "\x1b", "\t", "\x7f"
@@ -128,7 +128,21 @@ def main():
     ])
     failures += errs
 
-    # 7. :commands
+    # 7. chatter gets a reply, nonsense gets an honest "not sure" - never an invented command
+    res, errs = run_keys(ui, [
+        ("thanks", None),
+        (RIGHT, check(lambda u: u.mode == PROMPT and "anytime" in u.flash, "small talk answered in the flash line")),
+        ("\x15asdkjhasd qwpoe", None),
+        (RIGHT, check(lambda u: u.mode == PROMPT and "not sure" in u.flash, "nonsense -> no ghost, a hint")),
+        ("\x15what is 6*7", None),
+        (RIGHT, check(lambda u: "= 42" in u.flash, "arithmetic answered")),
+        ("\x15instal requests", None),
+        (RIGHT, check(lambda u: u.mode == GHOST and "requests" in u.cands[0].command and "read" in u.cands[0].comment,
+                      "typo corrected, and the comment says so")),
+    ])
+    failures += errs
+
+    # 8. :commands
     res, errs = run_keys(ui, [(":help", None), (ENTER, None)])
     if not (res and res.kind == "internal"):
         failures.append(f":help should be internal, got {res}")

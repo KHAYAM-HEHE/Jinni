@@ -1,0 +1,95 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e .
+      - name: UI state machine
+        run: python tests/test_ui_flow.py
+      - name: Memory
+        run: python tests/test_memory.py
+      - name: Your own commands
+        run: python tests/test_usercmds.py
+      - name: Project awareness, fixes, habits
+        run: python tests/test_context.py
+      - name: Languages (suggestions)
+        run: python tests/test_languages.py
+      - name: Languages (compile and run for real)
+        run: python tests/test_languages_run.py
+      - name: Messy requests (typos, filler, chatter, nonsense)
+        run: python tests/test_understand.py
+      - name: Recipes that change files, run for real
+        run: python tests/test_write_recipes_run.py ps cmd
+      - name: Retrieval quality
+        run: python tests/eval_retrieval.py --dense
+      - name: Linux / macOS variants of the bash recipes
+        run: python tests/test_platforms.py
+
+  # real Linux and macOS: the bash recipes and the compilers are run for real there
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e .
+      - name: Starts and answers
+        run: |
+          jinni --version
+          jinni -s bash -q "compile and run my c++ program"
+          jinni -s bash -q "show the biggest files"
+      - name: UI state machine
+        run: python tests/test_ui_flow.py
+      - name: Your own commands
+        run: python tests/test_usercmds.py
+      - name: Platform variants
+        run: python tests/test_platforms.py
+      - name: Read-only bash recipes, executed for real
+        run: python tests/test_recipes_run.py sh
+      - name: Languages, compiled and run for real in bash
+        run: python tests/test_languages_run.py sh
+      - name: Recipes that change files (+ hello-world starters), run for real in bash
+        run: python tests/test_write_recipes_run.py sh
+
+  package:
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel, sdist and the VS Code extension
+        run: |
+          pip install build setuptools
+          python -m build
+          python tools/build_vsix.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jinni-packages
+          path: dist/*

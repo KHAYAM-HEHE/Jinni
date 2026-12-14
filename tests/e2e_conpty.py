@@ -1,4 +1,4 @@
-"""End-to-end: run the real `python -m khadim` in a Windows pseudo-console and drive it with keys.
+"""End-to-end: run the real `python -m jinni` in a Windows pseudo-console and drive it with keys.
 
 Dev-only (needs `pip install pywinpty pyte`). Prints a screen snapshot after every step.
 """
@@ -57,11 +57,11 @@ def wait_for(text, timeout=20):
 
 
 def main():
-    home = tempfile.mkdtemp(prefix="khadim_e2e_")
-    env = dict(os.environ, KHADIM_HOME=home, PYTHONPATH=ROOT, PYTHONIOENCODING="utf-8")
+    home = tempfile.mkdtemp(prefix="jinni_e2e_")
+    env = dict(os.environ, JINNI_HOME=home, PYTHONPATH=ROOT, PYTHONIOENCODING="utf-8")
     env_block = "\0".join(f"{k}={v}" for k, v in env.items()) + "\0"
     args = sys.argv[1:] or ["--no-ai"]
-    proc = PtyProcess.spawn([sys.executable, "-m", "khadim", *args], cwd=ROOT, env=env, dimensions=(ROWS, COLS))
+    proc = PtyProcess.spawn([sys.executable, "-m", "jinni", *args], cwd=ROOT, env=env, dimensions=(ROWS, COLS))
     threading.Thread(target=reader, args=(proc,), daemon=True).start()
     fails = []
     if not wait_for(ROOT + ">", 30):
@@ -100,9 +100,16 @@ def main():
     step(ENTER, "enter: run it", delay=4)
     step(":def hi who = Write-Output hi-{who} && Write-Output bye-{who}" + ENTER, ":def a combo", delay=1.5,
          expect="defined hi <who>")
-    step("hi khadim" + ENTER, "run my combo", delay=6, expect="bye-khadim")
+    step("hi jinni" + ENTER, "run my combo", delay=6, expect="bye-jinni")
     step("cd tests" + ENTER, "raw builtin cd", delay=1.5, expect="tests>")
-    step("echo hello-from-khadim" + ENTER, "raw command", delay=3, expect="hello-from-khadim")
+    step("echo hello-from-jinni" + ENTER, "raw command", delay=3, expect="hello-from-jinni")
+    t = step("gti --version" + ENTER, "typo -> fix appears as a ghost", delay=4, ghost=True, expect="# did you mean git?")
+    step(RIGHT + ENTER, "-> enter: run the fix", delay=4, expect="git version")
+    step("echo one" + ENTER, "teach a sequence", delay=3)
+    step("echo two" + ENTER, "teach a sequence", delay=3)
+    step("echo one" + ENTER, "teach a sequence", delay=3)
+    step(RIGHT, "-> on empty line predicts next", delay=1, ghost=True, expect="# you usually run this next")
+    step(ESC, "esc", delay=0.5)
     step(":cmd" + ENTER, ":cmd switch", delay=1, expect="shell → cmd")
     step("show me the current folder path" + ENTER, "enter on english -> ghost", delay=1.2, ghost=True)
     step(ENTER, "enter: accept", delay=0.6)

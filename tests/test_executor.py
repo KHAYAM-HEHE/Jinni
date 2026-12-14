@@ -6,7 +6,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from khadim.executor import Executor
+from jinni.executor import Executor
 
 fails = []
 
@@ -18,7 +18,7 @@ def ok(cond, msg):
 
 
 start = os.getcwd()
-tmp = tempfile.mkdtemp(prefix="khadim_exec_")
+tmp = tempfile.mkdtemp(prefix="jinni_exec_")
 sub = os.path.join(tmp, "sub dir")
 os.makedirs(sub)
 
@@ -39,10 +39,10 @@ h, _ = ex.try_builtin("cd .."); ok(h and os.getcwd() == tmp, "cd ..")
 h, _ = ex.try_builtin("cd -"); ok(h and os.getcwd() == sub, "cd - (previous dir)")
 h, _ = ex.try_builtin("Set-Location .."); ok(h and os.getcwd() == tmp, "Set-Location")
 h, msg = ex.try_builtin("cd nope_not_here"); ok(h and "no such" in (msg or ""), "cd to missing dir reports error")
-h, _ = ex.try_builtin("$env:KHADIM_T = 'v1'"); ok(h and os.environ.get("KHADIM_T") == "v1", "$env: assignment")
-h, _ = ex.try_builtin("export KHADIM_T2=v2"); ok(h and os.environ.get("KHADIM_T2") == "v2", "export")
+h, _ = ex.try_builtin("$env:JINNI_T = 'v1'"); ok(h and os.environ.get("JINNI_T") == "v1", "$env: assignment")
+h, _ = ex.try_builtin("export JINNI_T2=v2"); ok(h and os.environ.get("JINNI_T2") == "v2", "export")
 ex.flavor = "cmd"
-h, _ = ex.try_builtin("set KHADIM_T3=v3"); ok(h and os.environ.get("KHADIM_T3") == "v3", "cmd set")
+h, _ = ex.try_builtin("set JINNI_T3=v3"); ok(h and os.environ.get("JINNI_T3") == "v3", "cmd set")
 h, _ = ex.try_builtin("cd /d %TEMP%"); ok(h and os.path.samefile(os.getcwd(), os.environ["TEMP"]), "cd /d %TEMP%")
 h, _ = ex.try_builtin("dir && echo x"); ok(not h, "chained commands are not builtins")
 ex.flavor = "ps"

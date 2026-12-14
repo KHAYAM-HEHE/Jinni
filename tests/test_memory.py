@@ -5,9 +5,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["KHADIM_HOME"] = tempfile.mkdtemp(prefix="khadim_mem_")
+os.environ["JINNI_HOME"] = tempfile.mkdtemp(prefix="jinni_mem_")
 
-from khadim.shell import Shell
+from jinni.shell import Shell
 
 sh = Shell("ps", ai=False, dense=True)
 sh.retriever.start_dense().join()

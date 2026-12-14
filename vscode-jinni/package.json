@@ -1,0 +1,85 @@
+{
+  "name": "jinni-terminal",
+  "displayName": "Jinni — a terminal you talk to",
+  "description": "Type what you want in plain English, get a faded ghost command, press → to make it real. Learns your habits, reads your project, runs 100% locally.",
+  "version": "0.4.0",
+  "publisher": "khadimsoft",
+  "license": "MIT",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#1b1530",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/KHAYAM-HEHE/Jinni.git"
+  },
+  "homepage": "https://github.com/KHAYAM-HEHE/Jinni#readme",
+  "bugs": {
+    "url": "https://github.com/KHAYAM-HEHE/Jinni/issues"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Other",
+    "Machine Learning"
+  ],
+  "keywords": [
+    "terminal",
+    "shell",
+    "natural language",
+    "powershell",
+    "offline",
+    "ai",
+    "command line"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "terminal": {
+      "profiles": [
+        {
+          "id": "jinni.terminal",
+          "title": "Jinni",
+          "icon": "sparkle"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "jinni.open", "title": "Open Terminal", "category": "Jinni", "icon": "$(sparkle)" },
+      { "command": "jinni.makeDefault", "title": "Make Jinni the Default Terminal", "category": "Jinni" },
+      { "command": "jinni.restoreDefault", "title": "Stop Using Jinni as the Default Terminal", "category": "Jinni" },
+      { "command": "jinni.enableAI", "title": "Add the Local AI Model (~1 GB, optional)", "category": "Jinni" },
+      { "command": "jinni.editCommands", "title": "Edit My Commands (commands.json)", "category": "Jinni" },
+      { "command": "jinni.reinstall", "title": "Reinstall the Engine", "category": "Jinni" }
+    ],
+    "keybindings": [
+      { "command": "jinni.open", "key": "ctrl+alt+k", "mac": "cmd+alt+k" }
+    ],
+    "configuration": {
+      "title": "Jinni",
+      "properties": {
+        "jinni.shell": {
+          "type": "string",
+          "enum": ["", "ps", "cmd", "bash"],
+          "enumDescriptions": ["Jinni's saved choice (PowerShell on Windows, bash elsewhere)", "PowerShell", "cmd.exe", "bash (WSL on Windows, else Git Bash)"],
+          "default": "",
+          "description": "Which shell Jinni generates and runs commands for. You can also switch inside Jinni with :ps, :cmd, :bash."
+        },
+        "jinni.localModel": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add a suggestion from a small local language model (Qwen2.5-Coder-0.5B, CPU). Run 'Jinni: Add the Local AI Model' first."
+        },
+        "jinni.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Advanced: a Python that already has Jinni installed (pip install jinni-shell). Empty = Jinni's own private environment."
+        }
+      }
+    }
+  }
+}
