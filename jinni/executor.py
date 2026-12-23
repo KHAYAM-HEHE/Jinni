@@ -11,6 +11,9 @@ import subprocess
 import sys
 import time
 
+from . import store
+from .store import log
+
 IS_WIN = os.name == "nt"
 
 CMD_BUILTINS = set("""assoc break call cd chdir cls color copy date del dir echo endlocal erase exit for ftype goto if
@@ -32,7 +35,7 @@ umask unalias unset wait""".split())
 def which(name: str) -> str | None:
     try:
         return shutil.which(name)
-    except Exception:
+    except (OSError, ValueError):
         return None
 
 
@@ -45,7 +48,8 @@ def wsl_distro() -> str | None:
         raw = subprocess.run([wsl, "-l", "-q"], capture_output=True, timeout=10,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         text = raw.decode("utf-16-le", errors="ignore") if b"\x00" in raw else raw.decode(errors="ignore")
-    except Exception:
+    except (OSError, subprocess.SubprocessError) as ex:
+        log.warning("could not list WSL distros: %s", ex)
         return None
     names = [n.strip().strip("\x00") for n in text.splitlines() if n.strip().strip("\x00")]
     for n in names:
@@ -66,6 +70,24 @@ def detect_bash() -> tuple[str | None, str, str | None]:
         if os.path.exists(p):
             return p, "git", None
     return None, "none", None
+
+
+def _unquote(s: str, flavor: str) -> tuple[str, bool]:
+    """Undo quoting.py: -> (text, was it in single quotes, so nothing in it expands)."""
+    if flavor == "sh" and "'" in s and s[0] not in "\"$":
+        import shlex
+        try:
+            parts = shlex.split(s)
+            if len(parts) == 1:
+                return parts[0], not s.startswith("~")
+        except ValueError:
+            pass
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
+        body = s[1:-1]
+        if s[0] == "'":
+            return body.replace("''", "'"), True
+        return body, False
+    return s.strip("\"'"), False
 
 
 def detect_powershell() -> str:
@@ -98,10 +120,9 @@ class Executor:
             names = {l.strip().lower() for l in out.splitlines() if l.strip()}
             if len(names) > 100:
                 self.ps_commands = names
-                with open(cache_path, "w", encoding="utf-8") as f:
-                    f.write("\n".join(sorted(names)))
-        except Exception:
-            pass
+                store.save(cache_path, "\n".join(sorted(names)))
+        except (OSError, ValueError, subprocess.SubprocessError) as ex:
+            log.warning("could not list PowerShell commands: %s", ex)
 
     # ------------------------------------------------ builtins
     def try_builtin(self, line: str) -> tuple[bool, str | None]:
@@ -109,20 +130,22 @@ class Executor:
         s = line.strip()
         if not s:
             return True, None
-        if "&&" in s or "||" in s or ";" in s.replace("';'", "") and not s.lower().startswith(("$env:", "set ")):
+        bare = re.sub(r"'[^']*'|\"[^\"]*\"", "_", s.replace("\\'", "") if self.flavor == "sh" else s)  # `cd 'a; b'` is one command
+        if "&&" in bare or "||" in bare or ";" in bare and not s.lower().startswith(("$env:", "set ")):
             return False, None
         low = s.lower()
 
         m = re.fullmatch(r"(?:cd|chdir|set-location|sl|pushd)(?:\s+/d)?(?:\s+(?:-path\s+)?(.+))?", s, re.I)
         if m:
-            target = (m.group(1) or "").strip().strip('"').strip("'")
+            target, literal = _unquote((m.group(1) or "").strip(), self.flavor)
             if not target:
                 if self.flavor == "cmd":
                     return True, os.getcwd()
                 target = "~"
             if target == "-":
                 target = self.prev_dir
-            target = self._expand_path(target)
+            if not (literal and os.path.isdir(target)):
+                target = self._expand_path(target)
             if not os.path.isdir(target):
                 return True, f"cd: no such directory: {target}"
             self.prev_dir = os.getcwd()
@@ -139,14 +162,13 @@ class Executor:
                 return True, None
 
         # environment variables
-        m = (re.fullmatch(r"set\s+([A-Za-z_][\w]*)=(.*)", s, re.I) if self.flavor == "cmd" else None) \
+        m = (re.fullmatch(r"set\s+\"([A-Za-z_]\w*)=(.*)\"", s, re.I) or re.fullmatch(r"set\s+([A-Za-z_][\w]*)=(.*)", s, re.I)
+             if self.flavor == "cmd" else None) \
             or re.fullmatch(r"\$env:([A-Za-z_]\w*)\s*=\s*(.*)", s, re.I) \
             or re.fullmatch(r"export\s+([A-Za-z_]\w*)=(.*)", s)
         if m:
-            val = m.group(2).strip()
-            if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
-                val = val[1:-1]
-            os.environ[m.group(1)] = os.path.expandvars(val)
+            val, literal = _unquote(m.group(2).strip(), self.flavor)
+            os.environ[m.group(1)] = val if literal else os.path.expandvars(val)
             return True, None
         m = re.fullmatch(r"(?:unset|Remove-Item\s+env:)\s*([A-Za-z_]\w*)", s, re.I)
         if m:

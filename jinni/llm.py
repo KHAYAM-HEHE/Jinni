@@ -19,6 +19,11 @@ import re
 import threading
 import urllib.request
 
+from .store import log
+
+# the exact model files Jinni was tested with (other models: whatever is current)
+REVISIONS = {"Qwen/Qwen2.5-Coder-0.5B-Instruct": "ea3f2471cf1b1f0db85067f1ef93848e38e88c25"}
+
 FLAVOR_NAMES = {"cmd": "Windows cmd.exe", "ps": "Windows PowerShell 5.1", "sh": "bash (Linux / WSL)"}
 
 SYSTEM = """You translate a user's request into ONE {shell} command.
@@ -87,8 +92,9 @@ def _worker(conn, model_id: str, log_path: str):
             tok = AutoTokenizer.from_pretrained(model_id, local_files_only=True)
             model = AutoModelForCausalLM.from_pretrained(model_id, local_files_only=True, dtype=torch.float32)
         except Exception:
-            tok = AutoTokenizer.from_pretrained(model_id)
-            model = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.float32)
+            rev = REVISIONS.get(model_id, "main")
+            tok = AutoTokenizer.from_pretrained(model_id, revision=rev)
+            model = AutoModelForCausalLM.from_pretrained(model_id, revision=rev, dtype=torch.float32)
         model.eval()
 
         def gen(messages, max_new_tokens=96):
@@ -167,6 +173,7 @@ class Generator:
             except Exception as ex:
                 self.error = f"{type(ex).__name__}: {ex}"
                 self.status = "unavailable"
+                log.warning("local AI unavailable: %s", self.error)
             if on_ready:
                 on_ready()
         th = threading.Thread(target=run, daemon=True, name="jinni-llm-start")
@@ -181,8 +188,8 @@ class Generator:
                 self._proc.join(timeout=1)
                 if self._proc.is_alive():
                     self._proc.terminate()
-        except Exception:
-            pass
+        except (OSError, ValueError, AssertionError) as ex:
+            log.warning("local AI didn't stop cleanly: %s", ex)
 
     def _gen_ollama(self, messages) -> str:
         body = json.dumps({"model": self.ollama_model, "messages": messages, "stream": False,
@@ -203,6 +210,9 @@ class Generator:
             return payload if kind == "ok" else None
         except Exception as ex:
             self.error = str(ex)
+            log.warning("local AI failed: %s: %s", type(ex).__name__, ex)
+            if self.backend != "ollama" and self._proc and not self._proc.is_alive():
+                self.status = "unavailable"  # the worker died: stop asking it
             return None
 
     def generate(self, query: str, flavor: str, cwd: str, examples) -> tuple[str, str] | None:

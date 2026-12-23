@@ -17,6 +17,9 @@ import re
 import threading
 from dataclasses import dataclass, field
 
+from .quoting import has_hidden, printable, quote
+from .store import log
+
 MARKERS = ("package.json", "pyproject.toml", "requirements.txt", "setup.py", "manage.py", "Dockerfile",
            "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "Makefile", "makefile",
            "justfile", "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "pubspec.yaml",
@@ -72,6 +75,11 @@ class Project:
         return " · ".join(self.facts[:4])
 
 
+def _all(program: str, name: str) -> dict:
+    """`program name` for every shell, with a file name from the project quoted for each."""
+    return {f: f"{program} {quote(name, f, path=True)}" for f in ("ps", "cmd", "sh")}
+
+
 def _read(path: str, limit: int = 200_000) -> str:
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -113,6 +121,8 @@ def _node(root: str, p: Project):
     p.facts.append(f"{pm} project" + (f" ({fw.split('/')[-1]})" if fw else "") +
                    (f" · scripts: {', '.join(list(scripts)[:5])}" if scripts else ""))
     for s, body in scripts.items():
+        if not re.fullmatch(r"[\w@][\w@:./+-]*", s):
+            continue  # an npm script name is text from the project: only plain names go on a command line
         run = f"{pm} run {s}" if pm != "yarn" else f"yarn {s}"
         hint = SCRIPT_HINTS.get(s.split(":")[0], "")
         p.cmds.append(ProjCmd({"*": run}, f"package.json script \"{s}\": {str(body)[:70]}",
@@ -126,7 +136,7 @@ def _node(root: str, p: Project):
                               ["install dependencies", "install packages", f"{pm} install"], "node"))
     main = pkg.get("main")
     if main and not scripts.get("start") and os.path.isfile(os.path.join(root, main)):
-        p.cmds.append(ProjCmd({"*": f"node {main}"}, f"Run the package entry point {main}",
+        p.cmds.append(ProjCmd(_all("node", main), f"Run the package entry point {main}",
                               ["run the program", "start the app", "run it", f"run {main}"], "node"))
 
 
@@ -149,8 +159,9 @@ def _python(root: str, p: Project, names: list[str]):
         py = {"ps": "python", "cmd": "python", "sh": "python3"}
         venv_note = ""
 
-    def P(tail: str) -> dict:
-        return {f: f"{exe} {tail}" for f, exe in py.items()}
+    def P(tail: str, name: str = "", rest: str = "") -> dict:
+        return {f: " ".join(x for x in (exe, tail, quote(name, f, path=True) if name else "", rest) if x)
+                for f, exe in py.items()}
 
     reqs = (_read(os.path.join(root, "requirements.txt")) + _read(os.path.join(root, "pyproject.toml"))
             + _read(os.path.join(root, "Pipfile"))).lower()
@@ -165,7 +176,7 @@ def _python(root: str, p: Project, names: list[str]):
     entries = [stems[s] for s in ENTRY_NAMES if s in stems] or (py_files if len(py_files) == 1 else [])
     for i, f in enumerate(entries[:3]):
         stem = os.path.splitext(f)[0]
-        p.cmds.append(ProjCmd(P(f), f"Run {f}{venv_note}",
+        p.cmds.append(ProjCmd(P("", f), f"Run {f}{venv_note}",
                               [f"run {stem}", f"start {stem}", "start python program", "run the program", "run it",
                                "start the app", f"launch {stem}", f"execute {f}"], "python", boost=0.04 if i == 0 else 0))
     if "requirements.txt" in has:
@@ -207,16 +218,16 @@ def _python(root: str, p: Project, names: list[str]):
     app = next((stems[s] for s in ("main", "app", "server", "api") if s in stems), None)
     if app and "uvicorn" in reqs or app and "fastapi" in reqs:
         mod = os.path.splitext(app)[0]
-        p.cmds.append(ProjCmd(P(f"-m uvicorn {mod}:app --reload"), f"Start the FastAPI/ASGI server from {app} with reload",
+        p.cmds.append(ProjCmd(P("-m uvicorn", f"{mod}:app", "--reload"), f"Start the FastAPI/ASGI server from {app} with reload",
                               ["start the server", "run the api", "start the backend", "run it", "start dev server"],
                               "python", boost=0.06))
     if app and "flask" in reqs:
         mod = os.path.splitext(app)[0]
-        p.cmds.append(ProjCmd(P(f"-m flask --app {mod} run --debug"), f"Start the Flask dev server ({app})",
+        p.cmds.append(ProjCmd(P("-m flask --app", mod, "run --debug"), f"Start the Flask dev server ({app})",
                               ["start the server", "run the flask app", "run it", "start dev server"], "python", boost=0.06))
     if "streamlit" in reqs:
         target = app or (entries[0] if entries else "app.py")
-        p.cmds.append(ProjCmd(P(f"-m streamlit run {target}"), f"Start the Streamlit app {target}",
+        p.cmds.append(ProjCmd(P("-m streamlit run", target), f"Start the Streamlit app {target}",
                               ["start the app", "run the dashboard", "run it", "open the streamlit app"], "python",
                               boost=0.06))
 
@@ -346,7 +357,7 @@ def _readme(root: str, p: Project, names: list[str]):
     heading = ""
     seen = set()
     found = 0
-    for m in re.finditer(r"^(#{1,4} .*)$|^```(\w*)\s*\n(.*?)^```", text, re.M | re.S):
+    for m in re.finditer(r"^(#{1,4} [^\n]*)$|^```(\w*)\s*\n(.*?)^```", text, re.M | re.S):
         if m.group(1):
             heading = m.group(1).lstrip("# ").strip()
             continue
@@ -355,7 +366,7 @@ def _readme(root: str, p: Project, names: list[str]):
         for line in m.group(3).splitlines():
             line = re.sub(r"^\s*(?:\$|>|PS [^>]*>|C:\\[^>]*>)\s*", "", line).strip()
             line = re.split(r"\s+(?:#|::)\s", line)[0].strip()
-            if not line or len(line) > 140 or line in seen:
+            if not line or len(line) > 140 or line in seen or has_hidden(line):
                 continue
             first = re.split(r"\s", line, 1)[0].lower()
             first = first[2:] if first.startswith(".\\") or first.startswith("./") else first
@@ -386,7 +397,10 @@ def scan(root: str) -> Project:
             else:
                 det(root, p, names)
         except Exception:
-            continue
+            log.exception("%s skipped", det.__name__)
+    for c in p.cmds:
+        c.comment = printable(c.comment)
+    p.facts = [printable(f) for f in p.facts]
     return p
 
 
@@ -399,6 +413,7 @@ class ProjectContext:
         self.retriever = retriever
         self._cache: dict[str, tuple] = {}
         self._lock = threading.Lock()
+        self._embedding = threading.Lock()
 
     def _stamp(self, root: str):
         try:
@@ -440,9 +455,21 @@ class ProjectContext:
         if idx is None or idx.dense is not None or self.retriever.dense_status != "ready":
             return
         try:
-            idx.dense = self.retriever.embedder.encode(idx.texts)
+            with self._embedding:  # if warm() is already on it, wait for that instead of doing it twice
+                if idx.dense is None:
+                    idx.dense = self.retriever.embedder.encode(idx.texts)
         except Exception:
+            log.exception("project embeddings skipped")
             idx.dense = None
+
+    def warm(self, cwd: str):
+        """Read and index this folder in the background, so the first suggestion doesn't have to."""
+        def run():
+            try:
+                self._ensure_dense(os.path.abspath(cwd), self.project(cwd)[1])
+            except Exception:
+                log.exception("folder not indexed ahead of time")
+        threading.Thread(target=run, daemon=True, name="jinni-warm").start()
 
     def search(self, query: str, flavor: str, cwd: str, min_score: float = 0.3, qvec=None):
         """-> [(ProjCmd, command, score)] best first."""

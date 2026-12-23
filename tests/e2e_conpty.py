@@ -74,6 +74,15 @@ def main():
     def step(keys, title, expect=None, delay=0.8, ghost=False, single=False):
         proc.write(keys)
         time.sleep(delay)
+        end = time.time() + 10   # a busy machine is slow, not wrong: wait for the screen to get there
+        while time.time() < end:
+            with lock:
+                now = "\n".join(l.rstrip() for l in screen.display).rstrip()
+            last = tail(now, 2) if now.count("\n") else ["", now]
+            if (not expect or expect in now) and (not ghost or ">" in last[0] and last[1].startswith("# ")) \
+                    and (not single or ">" in last[1]):
+                break
+            time.sleep(0.1)
         txt = snap(title)
         if expect and expect not in txt:
             fails.append(f"{title}: expected {expect!r}")

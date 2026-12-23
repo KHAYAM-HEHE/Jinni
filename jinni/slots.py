@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 
 from .kb import Entry, PLACEHOLDER_RE
+from .quoting import Val, printable, quote, render_template
 
 STOPWORDS = set("""
 a an the this that these those here there it its of in on at to for from by with into onto
@@ -595,14 +596,6 @@ def win_to_wsl(p: str) -> str:
     return p.replace("\\", "/")
 
 
-def quote(v: str, flavor: str) -> str:
-    if v == "" or re.search(r"[\s&()^;,'\[\]{}]", v):
-        if flavor == "sh":
-            return "'" + v.replace("'", "'\\''") + "'"
-        return '"' + v + '"'
-    return v
-
-
 # sites people open by name
 SITES = {"youtube": "youtube.com", "google": "google.com", "github": "github.com", "gmail": "mail.google.com",
          "reddit": "reddit.com", "twitter": "x.com", "x": "x.com", "linkedin": "linkedin.com",
@@ -612,82 +605,121 @@ SITES = {"youtube": "youtube.com", "google": "google.com", "github": "github.com
          "drive": "drive.google.com", "outlook": "outlook.live.com", "npm": "npmjs.com", "pypi": "pypi.org"}
 
 
-def render_value(e: Entry, slot: str, value: str | None, fmt: str | None, flavor: str, for_comment: bool) -> str:
+def _comment_value(e: Entry, slot: str, value: str | None, fmt: str | None) -> str:
+    """The value as the comment shows it."""
     typ, _ = e.slot_info(slot)
     if value is None:
         return f"<{slot}>"
     if typ == "size":
-        n = parse_size(value)
-        if for_comment:
-            return human_size(n)
-        if fmt == "find":
-            if n % (1024 ** 3) == 0:
-                return f"{n // 1024 ** 3}G"
-            if n % (1024 ** 2) == 0:
-                return f"{n // 1024 ** 2}M"
-            return f"{max(1, n // 1024)}k"
-        if fmt == "bytes":
-            return str(n)
-        if flavor in ("ps", "cmd"):
-            return human_size(n) if human_size(n)[-2:] in ("KB", "MB", "GB", "TB") and "." not in human_size(n) else str(n)
-        return str(n)
-    if fmt == "url":  # "youtube" -> https://youtube.com, "github.com/x" -> https://github.com/x
-        v = value.strip().strip("'\"")
-        if "://" not in v:
-            host = v.split("/")[0]
-            if "." not in host:
-                v = SITES.get(host.lower(), host.lower() + ".com") + v[len(host):]
-            v = "https://" + v
-        return v if for_comment else quote(v, flavor)
-    if typ == "host" and "." not in value and value.lower() in SITES:  # "is google up" -> google.com
+        return human_size(parse_size(value))
+    if fmt == "url":
+        return _as_url(value)
+    if typ == "host" and "." not in value and value.lower() in SITES:
         return SITES[value.lower()]
-    if fmt == "comma" or slot == "dirs":  # "src and tests" -> src, tests (PowerShell list) / src tests
-        parts = [p for p in re.split(r"\s*,\s*|\s+and\s+|\s+", value.strip()) if p and p.lower() != "and"]
-        return ", ".join(parts) if fmt == "comma" and not for_comment else " ".join(parts)
-    if fmt == "q":  # web search terms
-        from urllib.parse import quote_plus
-        return value if for_comment else quote_plus(value.strip().strip("'\""))
-    if typ == "secs" and fmt == "mins":
-        return str(max(1, int(value) // 60))
-    if typ == "secs" and for_comment:
+    if slot == "dirs":
+        return " ".join(_names(value))
+    if typ == "secs" and value.isdigit():
         n = int(value)
         return f"{n // 3600}h {n % 3600 // 60}m" if n >= 3600 else (f"{n // 60} min" if n >= 60 else f"{n}")
-    if typ in ("path", "file") and fmt == "stem":  # main.cpp -> main (output name of a compiled program)
-        stem = os.path.splitext(os.path.basename(value.strip("'\"")))[0] or "a"
-        return stem if for_comment else quote(stem, flavor)
     if typ in ("path", "file"):
-        if for_comment:
-            return {".": "the current directory", "..": "the parent directory", "~": "your home folder"}.get(value, value)
-        v = value
-        if flavor == "sh":
-            if v.startswith(os.path.expanduser("~")):
-                v = win_to_wsl(v)
-            elif re.match(r"^[A-Za-z]:", v):
-                v = win_to_wsl(v)
-            else:
-                v = v.replace("\\", "/")
-        elif flavor == "cmd":
-            if v == "~" or v.startswith("~\\") or v.startswith("~/"):
-                v = "%USERPROFILE%" + v[1:].replace("/", "\\")
-            v = v.replace("/", "\\") if not v.startswith("http") else v
-        return quote(v, flavor)
+        if fmt == "stem":
+            return _stem_of(value)
+        return {".": "the current directory", "..": "the parent directory", "~": "your home folder"}.get(value, value)
     if typ == "city" or slot == "city":
-        return value.replace(" ", "+") if not for_comment else (f"for {value}" if value else "for your location")
+        return f"for {value}" if value else "for your location"
     return value
 
 
-def render(e: Entry, flavor: str, filled: Filled) -> tuple[str, str]:
-    tmpl = e.template(flavor) or ""
+def _as_url(value: str) -> str:
+    """"youtube" -> https://youtube.com, "github.com/x" -> https://github.com/x"""
+    v = value.strip().strip("'\"")
+    if "://" in v:
+        return v
+    host = v.split("/")[0]
+    if "." not in host:
+        v = SITES.get(host.lower(), host.lower() + ".com") + v[len(host):]
+    return "https://" + v
 
-    def sub(for_comment):
-        def f(m):
-            return render_value(e, m.group(1), filled.values.get(m.group(1)), m.group(2), flavor, for_comment)
-        return f
-    cmd = PLACEHOLDER_RE.sub(sub(False), tmpl)
-    comment = PLACEHOLDER_RE.sub(sub(True), e.comment)
+
+def _names(value: str) -> list[str]:
+    """"src, docs and tests" -> [src, docs, tests]"""
+    return [p for p in re.split(r"\s*,\s*|\s+and\s+|\s+", value.strip()) if p and p.lower() != "and"]
+
+
+def _stem_of(value: str) -> str:
+    return os.path.splitext(os.path.basename(value.strip("'\"")))[0] or "a"
+
+
+def _shell_path(v: str, flavor: str) -> str:
+    if flavor == "sh":
+        if v.startswith(os.path.expanduser("~")) or re.match(r"^[A-Za-z]:", v):
+            return win_to_wsl(v)
+        return v if os.name != "nt" else v.replace("\\", "/")
+    if flavor == "cmd":
+        if v == "~" or v.startswith(("~\\", "~/")):
+            v = "%USERPROFILE%" + v[1:]
+        return v.replace("/", "\\") if not v.startswith("http") else v
+    return v
+
+
+# characters with a meaning in sed / PowerShell -replace: "replace a.b with x" means the text a.b
+_SED_FIND = re.compile(r"([\\/.*\[\]^$])")
+_SED_WITH = re.compile(r"([\\/&])")
+_PS_FIND = re.compile(r"([\\.$^{\[(|)*+?])")
+
+
+def _command_value(e: Entry, slot: str, value: str | None, fmt: str | None, flavor: str) -> Val | None:
+    """The value for the command; render_template then escapes it for the spot it lands in."""
+    typ, _ = e.slot_info(slot)
+    if value is None:
+        return None
+    if typ == "size":
+        n = parse_size(value)
+        if fmt == "find":
+            if n % (1024 ** 3) == 0:
+                return Val(f"{n // 1024 ** 3}G")
+            return Val(f"{n // 1024 ** 2}M" if n % (1024 ** 2) == 0 else f"{max(1, n // 1024)}k")
+        h = human_size(n)
+        return Val(h if flavor in ("ps", "cmd") and h[-2:] in ("KB", "MB", "GB", "TB") and "." not in h else str(n))
+    if typ in ("number", "days", "secs", "port"):
+        m = re.search(r"\d+(?:\.\d+)?", value)
+        if not m:
+            return None  # leave <pid> to fill in; never guess (`kill 0` ends the whole session)
+        digits = m.group(0)
+        return Val(str(max(1, int(float(digits)) // 60)) if fmt == "mins" else digits)
+    if typ == "ext":  # also lands in places like ${f%.ext}, where quotes mean something else
+        return Val(re.sub(r"[^\w.+*?-]", "", value))
+    if typ == "envvar":
+        return Val(re.sub(r"[^\w()]" if flavor == "cmd" else r"\W", "", value))
+    if e.id in ("redirect_out", "time_cmd") and slot == "text":
+        return Val(value, "raw")  # "save the output of <command>": the value *is* a command
+    if fmt == "url":
+        return Val(_as_url(value))
+    if typ == "host" and "." not in value and value.lower() in SITES:  # "is google up" -> google.com
+        return Val(SITES[value.lower()])
+    if slot == "dirs" or typ == "names" and re.search(r"(?<!\S)\{\{" + slot + r"(?::\w+)?\}\}(?!\S)", e.template(flavor) or ""):
+        parts = _names(value) if slot == "dirs" else value.split()
+        return Val((", " if fmt == "comma" else " ").join(quote(p, flavor) for p in parts), "done")
+    if fmt == "q":  # web search terms, percent-encoded
+        from urllib.parse import quote_plus
+        return Val(quote_plus(value.strip().strip("'\"")), "done")
+    if slot in ("old", "new"):
+        if flavor == "sh":
+            return Val((_SED_FIND if slot == "old" else _SED_WITH).sub(r"\\\1", value))
+        return Val(_PS_FIND.sub(r"\\\1", value) if slot == "old" else value.replace("$", "$$"))
+    if typ in ("path", "file"):  # stem: main.cpp -> main (output name of a compiled program)
+        return Val(_stem_of(value) if fmt == "stem" else _shell_path(value, flavor), "path")
+    if typ == "city" or slot == "city":
+        return Val(value.replace(" ", "+"))
+    return Val(value)
+
+
+def render(e: Entry, flavor: str, filled: Filled) -> tuple[str, str]:
+    cmd = render_template(e.template(flavor) or "", flavor,
+                          lambda slot, fmt: _command_value(e, slot, filled.values.get(slot), fmt, flavor))
+    comment = printable(PLACEHOLDER_RE.sub(
+        lambda m: _comment_value(e, m.group(1), filled.values.get(m.group(1)), m.group(2)), e.comment))
     if e.id == "version_of":  # the few tools that don't take --version
         cmd = re.sub(r"^go --version$", "go version", cmd)
         cmd = re.sub(r"^(java|javac) --version$", r"\1 -version", cmd)
-    if e.id == "weather":
-        comment = comment.replace("forecast ", "forecast ").strip()
     return cmd, comment

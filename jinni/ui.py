@@ -34,7 +34,10 @@ from prompt_toolkit.layout.processors import BeforeInput, Processor, Transformat
 from prompt_toolkit.lexers import DynamicLexer, PygmentsLexer
 from prompt_toolkit.styles import Style
 
-from .engine import Candidate, DANGER_RE
+from .danger import is_dangerous
+from .engine import Candidate
+from .quoting import quote
+from .store import has_secret, log
 
 PROMPT, GHOST, SOLID, DONE = "prompt", "ghost", "solid", "done"
 PLACEHOLDER = re.compile(r"<(\w+)>")
@@ -107,8 +110,22 @@ def short_cwd(cwd: str) -> str:
     return cwd
 
 
+class PrivateHistory(FileHistory):
+    """Up-arrow history. Lines with a password or token stay in this session and never reach the file."""
+
+    def store_string(self, string: str) -> None:
+        if not has_secret(string):
+            try:
+                super().store_string(string)
+            except OSError as ex:
+                log.error("history not saved: %s", ex)
+
+
 class PathTokenCompleter(Completer):
     """Completes the last whitespace-separated token as a filesystem path."""
+
+    def __init__(self, flavor=lambda: "ps"):
+        self.flavor = flavor
 
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
@@ -125,7 +142,7 @@ class PathTokenCompleter(Completer):
                 full = os.path.join(base, n) if base else n
                 if os.path.isdir(os.path.join(d, n)):
                     full += os.sep
-                disp = full if " " not in full else f'"{full}"'
+                disp = quote(full, self.flavor(), path=True)
                 yield Completion(disp, start_position=-len(tok), display=n + (os.sep if full.endswith(os.sep) else ""))
 
 
@@ -172,7 +189,8 @@ class ShellUI:
         self.app: Application | None = None
 
         hist_path = os.path.join(shell.home, "history")
-        self.buffer = Buffer(multiline=False, history=FileHistory(hist_path), completer=PathTokenCompleter(),
+        self.buffer = Buffer(multiline=False, history=PrivateHistory(hist_path),
+                             completer=PathTokenCompleter(lambda: self.shell.flavor),
                              complete_while_typing=False)
         self.buffer.on_text_changed += self._on_text_changed
         self._lexers = {}
@@ -187,7 +205,7 @@ class ShellUI:
             try:
                 from pygments.lexers import BashLexer, BatchLexer, PowerShellLexer
                 self._lexers[f] = PygmentsLexer({"cmd": BatchLexer, "ps": PowerShellLexer, "sh": BashLexer}[f])
-            except Exception:
+            except ImportError:
                 self._lexers[f] = None
         return self._lexers[f]
 
@@ -331,7 +349,7 @@ class ShellUI:
             if res and self.query == q and self.mode in (GHOST, SOLID):
                 cmd, comment = res
                 if all(c.command.strip() != cmd.strip() for c in self.cands):
-                    cand = Candidate(cmd, comment, "ai", 0.0, "", bool(DANGER_RE.search(cmd)), [])
+                    cand = Candidate(cmd, comment, "ai", 0.0, "", is_dangerous(cmd, os.getcwd()), [])
                     if not self.cands or (top < 0.45 and not self.navigated and self.mode == GHOST):
                         self.cands.insert(0, cand)
                         self.sel = 0
@@ -527,7 +545,7 @@ class ShellUI:
             if m:
                 self.flash = f"fill in <{m.group(1)}> first (tab jumps to it)"
                 return
-            danger = DANGER_RE.search(text) or (self.cands and self.cands[self.sel].danger and text == self.accepted)
+            danger = is_dangerous(text, os.getcwd()) or (self.cands and self.cands[self.sel].danger and text == self.accepted)
             if danger and not self.confirm:
                 self.confirm = True
                 self.flash = "⚠ this command is destructive — press ⏎ again to run it, esc to cancel"

@@ -1,4 +1,4 @@
-﻿"""The Jinni shell: wires retrieval, slot filling, the local model, the UI and execution."""
+"""The Jinni shell: wires retrieval, slot filling, the local model, the UI and execution."""
 
 from __future__ import annotations
 
@@ -9,11 +9,13 @@ import re
 import sys
 import threading
 
-from . import __version__
-from .engine import DANGER_RE, Candidate, Engine
+from . import __version__, store
+from .danger import DANGER_RE, is_dangerous
+from .engine import Candidate, Engine
 from .executor import IS_WIN, Executor
 from .llm import Generator
 from .retriever import Memory, Retriever
+from .store import log
 from .context import ProjectContext
 from .habits import Sequences, suggest_fix
 from .usercmds import MissingArgs, UserCommandError, UserCommands, parse_definition
@@ -56,7 +58,7 @@ Jinni - say what you want, get a real command.
 
   :ps  :cmd  :bash          switch shell (also :shell cmd|ps|bash)
   :ai on|off                toggle the local model suggestion
-  :status                   model / retrieval status
+  :status                   model / retrieval status        :doctor   check that everything works
   :memory                   what Jinni learned from you    :forget   wipe it
   :help                     this text                       exit      quit
 """
@@ -94,32 +96,55 @@ def jinni_home() -> str:
 
 
 def load_config(home: str) -> dict:
+    """Your settings over the defaults. A setting with a value that can't work is reported and ignored."""
     cfg = dict(DEFAULT_CONFIG)
     path = os.path.join(home, "config.json")
+    there = os.path.exists(path)
     try:
-        with open(path, encoding="utf-8") as f:
-            cfg.update(json.load(f))
-    except FileNotFoundError:
-        os.makedirs(home, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
-    except (OSError, json.JSONDecodeError):
-        pass
+        data = store.read_json(path)
+    except OSError as ex:
+        log.error("could not read config.json: %s", ex)
+        data = None
+    if data is None:
+        if there:
+            print("jinni: config.json couldn't be read, so the default settings are used"
+                  + ("" if os.path.exists(path) else " (your file was kept next to it as config.json.broken-...)"),
+                  file=sys.stderr)
+        if not os.path.exists(path):
+            save_config(home, cfg)
+        return cfg
+    for k, v in data.items():
+        if k in DEFAULT_CONFIG:
+            why = None
+            if type(v) is not type(DEFAULT_CONFIG[k]):
+                why = f"should look like {json.dumps(DEFAULT_CONFIG[k])}"
+            elif k == "flavor" and v.lower() not in FLAVOR_ALIASES:
+                why = "should be ps, cmd or bash"
+            elif k == "llm_backend" and v not in ("transformers", "ollama", "off"):
+                why = "should be transformers, ollama or off"
+            elif k == "max_suggestions" and not 1 <= v <= 20:
+                why = "should be 1 to 20"
+            if why:
+                print(f"jinni: config.json: {k} {why}; using {json.dumps(DEFAULT_CONFIG[k])}", file=sys.stderr)
+                continue
+        cfg[k] = v
     return cfg
 
 
 def save_config(home: str, cfg: dict):
-    try:
-        with open(os.path.join(home, "config.json"), "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
-    except OSError:
-        pass
+    store.save(os.path.join(home, "config.json"), json.dumps(cfg, indent=2))
 
 
 class Shell:
     def __init__(self, flavor: str | None = None, ai: bool | None = None, dense: bool | None = None):
         self.home = jinni_home()
         os.makedirs(self.home, exist_ok=True)
+        if not IS_WIN:
+            try:
+                os.chmod(self.home, 0o700)  # your history is yours
+            except OSError:
+                pass
+        store.setup_log(self.home)
         self.config = load_config(self.home)
         self.flavor = FLAVOR_ALIASES.get((flavor or self.config["flavor"]).lower(), "ps" if IS_WIN else "sh")
         if ai is not None:
@@ -152,6 +177,7 @@ class Shell:
             if self.config.get("dense", True):
                 th = self.retriever.start_dense(on_ready=self._invalidate)
                 th.join()
+                self.context.warm(os.getcwd())
             self._invalidate()
             if self.config.get("ai") and self.generator.backend != "off":
                 th = self.generator.start(on_ready=self._invalidate)
@@ -227,7 +253,7 @@ class Shell:
             return None  # "python version please", "rebase on main": a request, not a command line
         best = cands[0].score if cands else 0.0
         return Candidate(text.strip(), "exactly as you typed it", "typed", max(0.5, best - 0.05), "",
-                         bool(DANGER_RE.search(text)), [])
+                         is_dangerous(text, os.getcwd()), [])
 
     @staticmethod
     def engine_unix_heads():
@@ -257,7 +283,7 @@ class Shell:
             return None
         fixed = near[0] + text.strip()[len(first):]
         return Candidate(fixed, f"did you mean {near[0]}? ({first} isn't a command)", "fix", 9.5, "",
-                         bool(DANGER_RE.search(fixed)), [])
+                         is_dangerous(fixed, os.getcwd()), [])
 
     def predict_next(self) -> list[Candidate]:
         """Empty line + right arrow: what you'll probably run next (your habits, then what this folder needs)."""
@@ -278,13 +304,14 @@ class Shell:
                 if len(out) >= 6:
                     break
         except Exception:
-            pass
+            log.exception("folder ideas skipped")
         # nothing learned here yet: offer what this kind of folder is usually for
         if len(out) < 3:
             from .examples import KIND_IDEAS
             try:
                 kinds = self.context.project(cwd)[0].kinds
             except Exception:
+                log.exception("folder scan skipped")
                 kinds = []
             for kind in kinds:
                 for q in KIND_IDEAS.get(kind, ()):
@@ -329,6 +356,7 @@ class Shell:
         try:
             s = self.context.project(os.getcwd())[0].summary()
         except Exception:
+            log.exception("folder scan skipped")
             return ""
         return f"\x1b[38;5;242m# {s}  (-> on an empty line for ideas)\x1b[0m" if s else ""
 
@@ -382,7 +410,7 @@ class Shell:
         elif cmd in ("undef", "undefine", "unalias"):
             if not rest:
                 print("usage: :undef NAME")
-            elif self.usercmds.remove(rest.split()[0]):
+            elif self._undefine(rest.split()[0]):
                 self._sync_user_index()
                 print(f"removed {rest.split()[0]}")
             else:
@@ -404,6 +432,7 @@ class Shell:
                 self.memory.record(phrase, command, self.flavor, "taught by you", os.getcwd(), taught=True)
                 self.retriever.refresh_memory()
                 print(f"learned: {phrase!r} -> {command}")
+                self._warn_secret(rest)
         elif cmd in ("shell", "flavor", "mode"):
             if arg in FLAVOR_ALIASES:
                 self.flavor = FLAVOR_ALIASES[arg]
@@ -434,6 +463,9 @@ class Shell:
                   f" status={self.generator.status}" + (f" ({self.generator.error})" if self.generator.error else ""))
             print(f"  memory: {len(self.memory.items)} learned commands")
             print(f"  bash: {self.executor.bash_exe} ({self.executor.bash_style})   powershell: {self.executor.ps_exe}")
+        elif cmd == "doctor":
+            from .doctor import run
+            run(self.home, self.config)
         elif cmd in ("memory", "mem"):
             if not self.memory.items:
                 print("nothing learned yet — accept a suggestion and run it, and Jinni remembers.")
@@ -450,6 +482,13 @@ class Shell:
         else:
             print(f"unknown command :{cmd} — try :help")
         return True
+
+    def _undefine(self, name: str) -> bool:
+        try:
+            return self.usercmds.remove(name)
+        except OSError as ex:
+            print(f"jinni: couldn't save that: {ex.strerror or ex}")
+            return False
 
     def define(self, rest: str):
         rest = rest.strip()
@@ -484,9 +523,20 @@ class Shell:
         from .executor import which
         if not existed and which(uc.name):
             print(f"note: {uc.name} shadows the program {which(uc.name)} (use !{uc.name} to run that one)")
-        self.usercmds.add(uc)
+        try:
+            self.usercmds.add(uc)
+        except OSError as ex:
+            print(f"jinni: couldn't save it: {ex.strerror or ex}")
+            return
         self._sync_user_index()
+        self._warn_secret(rest)
         print(("updated " if existed else "defined ") + uc.signature() + "  =  " + " && ".join(uc.steps))
+
+    @staticmethod
+    def _warn_secret(text: str):
+        if store.has_secret(text):
+            print("note: that looks like it contains a password or token, and it's now saved as plain text. "
+                  "Safer: put it in an environment variable and use the variable here.")
 
     def _define_interactive(self, head: str):
         print(f"defining {head.split()[0]}: enter one step per line, use {{name}} for variables, empty line to finish")
@@ -520,29 +570,39 @@ class Shell:
         pl = self.project_line()
         if pl:
             print(pl)
+        failures = 0
         while True:
             try:
-                ghost, self.pending_ghost = self.pending_ghost, None
-                res = self.ui.read(ghost=ghost)
+                if not self._turn():
+                    break
+                failures = 0
             except KeyboardInterrupt:
                 continue
             except EOFError:
                 break
-            if res.kind == "eof":
-                break
-            if res.kind == "noop":
-                continue
-            if res.kind == "internal":
-                t = res.text.strip()
-                if t.lower() in ("exit", "quit"):
-                    break
-                if t.lower() in ("help", "?"):
-                    t = ":help"
-                if not self.internal(t):
-                    break
-                continue
-            if res.kind == "run":
-                self.run_command(res.text, res.query, res.cand)
+            except Exception as ex:  # a bug must not take your terminal down
+                failures += 1
+                log.exception("unexpected error")
+                print(f"jinni: something went wrong ({type(ex).__name__}). Details are in {os.path.join(self.home, 'jinni.log')}",
+                      file=sys.stderr)
+                if failures >= 3:
+                    print("jinni: that keeps happening, so I'm stopping. `jinni doctor` may tell you why.", file=sys.stderr)
+                    raise SystemExit(1)
+
+    def _turn(self) -> bool:
+        """One prompt: read a line and act on it. False = leave."""
+        ghost, self.pending_ghost = self.pending_ghost, None
+        res = self.ui.read(ghost=ghost)
+        if res.kind == "eof":
+            return False
+        if res.kind == "internal":
+            t = res.text.strip()
+            if t.lower() in ("exit", "quit"):
+                return False
+            return self.internal(":help" if t.lower() in ("help", "?") else t)
+        if res.kind == "run":
+            self.run_command(res.text, res.query, res.cand)
+        return True
 
     def run_command(self, command: str, query: str | None = None, cand: Candidate | None = None):
         cwd = os.getcwd()
@@ -562,6 +622,7 @@ class Shell:
             if fix:
                 self.pending_ghost = [fix]
         if ok and os.getcwd() != cwd:
+            self.context.warm(os.getcwd())
             pl = self.project_line()
             if pl:
                 print(pl)
@@ -617,10 +678,12 @@ class Shell:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="jinni", description="Natural-language, slot-filling RAG shell.")
+    ap.add_argument("command", nargs="?", choices=["doctor"], metavar="doctor", help="check that everything works, then exit")
     ap.add_argument("--shell", "-s", help="cmd | ps | bash (default from ~/.jinni/config.json)")
     ap.add_argument("--no-ai", action="store_true", help="disable the local generator")
     ap.add_argument("--no-dense", action="store_true", help="sparse retrieval only (no torch)")
     ap.add_argument("--suggest", "-q", metavar="QUERY", help="print suggestions for QUERY and exit")
+    ap.add_argument("--ai", action="store_true", help="with -q: also ask the local model (loading it takes a while)")
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
 
@@ -628,29 +691,42 @@ def main(argv=None):
         os.system("")  # enable VT sequences in legacy consoles
         try:
             sys.stdout.reconfigure(encoding="utf-8")
-        except Exception:
+        except (AttributeError, ValueError, OSError):
             pass
 
-    sh = Shell(args.shell, ai=False if args.no_ai else None, dense=False if args.no_dense else None)
+    if args.command == "doctor":
+        home = jinni_home()
+        os.makedirs(home, exist_ok=True)
+        store.setup_log(home)
+        from .doctor import run
+        cfg = dict(DEFAULT_CONFIG)
+        try:
+            cfg.update(json.loads(store.read_text(os.path.join(home, "config.json"))))
+        except (OSError, ValueError, TypeError):
+            pass  # doctor reports it
+        return run(home, cfg)
+    sh = Shell(args.shell, ai=False if args.no_ai else True if args.ai else None, dense=False if args.no_dense else None)
     if os.environ.get("JINNI_FAULT"):  # debug aid: dump all thread stacks after N seconds
         import faulthandler
         faulthandler.dump_traceback_later(int(os.environ["JINNI_FAULT"]), repeat=False,
                                           file=open(os.path.join(sh.home, "fault.log"), "w"))
     if args.suggest:
         if sh.config.get("dense") and not args.no_dense:
-            sh.retriever.start_dense().join()
+            sh.retriever.start_dense(download=False).join()  # a one-shot answer never waits for a download
         found = sh.suggest(args.suggest)
         if not found:
             print("# " + sh.no_match_hint(args.suggest))
         for c in found:
             g = {"kb": "•", "memory": "★", "ai": "✦", "user": "⚙", "project": "◆", "habit": "↻", "fix": "✚", "typed": "›"}.get(c.source, "•")
             print(f"{g} {c.command}\n    # {c.comment}{'  ⚠' if c.danger else ''}   ({c.score:.2f})")
-        if sh.config.get("ai") and not args.no_ai and not sh.small_talk(args.suggest):
+        if args.ai and not args.no_ai and not sh.small_talk(args.suggest):
             if IS_WIN:
                 sh.executor.load_ps_commands(os.path.join(sh.home, "ps_commands.txt"))
             th = sh.generator.start()
             if th:
-                th.join(timeout=30)  # a slow model load must not hang a one-shot query
+                th.join(timeout=180)
+            if sh.generator.status != "ready":
+                print(f"# local AI: {sh.generator.error or 'still loading, gave up waiting'}")
             if sh.generator.status == "ready":
                 cands = sh.suggest(args.suggest)
                 r = sh.generate(args.suggest, sh.examples_for(cands))
@@ -660,8 +736,8 @@ def main(argv=None):
         return 0
     try:
         sh.loop()
-    except SystemExit:
-        pass
+    except SystemExit as ex:
+        return ex.code if isinstance(ex.code, int) else 0
     finally:
         sh.generator.stop()
     return 0

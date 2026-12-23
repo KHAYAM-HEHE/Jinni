@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jinni-shell"              # `jinni` is taken on PyPI; the command and the import name are still `jinni`
-version = "0.4.0"
+version = "0.5.0"
 description = "A local, natural-language shell: type what you want, get a faded ghost command, press → to make it real. Learns your habits, reads your project, runs offline."
 readme = "README.md"
 license = "MIT"
@@ -24,13 +24,12 @@ classifiers = [
     "Topic :: Terminals",
 ]
 dependencies = [
-    "prompt_toolkit>=3.0",
-    "numpy",
-    "scikit-learn",
-    "pygments",
-    "tokenizers",
-    "safetensors",
-    "huggingface_hub",
+    "prompt_toolkit>=3.0.36,<4",
+    "numpy>=1.24,<3",
+    "pygments>=2.14,<3",
+    "tokenizers>=0.15,<1",
+    "safetensors>=0.4,<1",
+    "huggingface_hub>=0.20,<2",
 ]
 
 [project.optional-dependencies]

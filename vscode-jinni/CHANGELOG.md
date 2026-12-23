@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+- **Security: file names can't run code.** In earlier versions a file called `$(something).txt` could run `something` when you accepted a suggestion containing it. Every value is now escaped for PowerShell, cmd and bash. Please update.
+- More commands ask twice: force pushes, `git checkout -- .`, `find -delete`, `terraform destroy`, `kubectl delete`, `chmod -R`, `curl … | sh`, `iex`, and `>` onto an existing file.
+- Lines that look like they contain a password or token are no longer saved to history, memory or habits.
+- Settings saved by Windows editors (with a BOM) are read instead of silently ignored, and bad settings are reported.
+- Really works offline: with newer `huggingface_hub` versions, Jinni went online at every start and lost its search model without a connection.
+- Files are saved in one step, shared safely between terminals, and set aside if damaged. An unexpected error no longer closes the shell.
+- `jinni doctor` (or `:doctor`) checks your setup. Errors are logged to `~/.jinni/jinni.log`.
+- scikit-learn and scipy are gone, which makes the install about 180 MB smaller, with identical search results.
+- `jinni -q` answers without loading the AI model. Add `--ai` to ask it too.
+- README commands under a heading are found again, and folder names with spaces work in more recipes.
+
 ## 0.4.0
 - Understands messy requests. Typos are fixed and the comment says so ("instal reqests" → `pip install requests`). Filler and politeness are ignored, and contractions are understood. Only the words that choose the command are corrected; names are never changed.
 - Vague requests ("run", "build it", "test") are read through the folder you're in.

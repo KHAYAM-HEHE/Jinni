@@ -12,8 +12,10 @@ import os
 
 import numpy as np
 
-MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
+from .store import log
 
+MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
+REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"  # the exact files Jinni was tested with
 
 
 def _gelu(x):
@@ -27,15 +29,32 @@ def _layernorm(x, w, b, eps):
     return (x - mu) / np.sqrt(var + eps) * w + b
 
 
-def find_model_dir(model_id: str = MODEL_ID) -> str | None:
-    """Locate a snapshot in the Hugging Face cache (or download it if allowed)."""
+FILES = ["config.json", "tokenizer.json", "model.safetensors"]
+
+
+def find_model_dir(model_id: str = MODEL_ID, download: bool = True) -> str | None:
+    """The model's folder in the Hugging Face cache; fetched once if it isn't there and that's allowed.
+
+    Only the three files used here count: recent huggingface_hub versions call a cache without the repo's *other*
+    files incomplete, which would mean going online at every start.
+    """
     try:
         from huggingface_hub import snapshot_download
-        try:
-            return snapshot_download(model_id, local_files_only=True)
-        except Exception:
-            return snapshot_download(model_id, allow_patterns=["*.json", "*.txt", "model.safetensors"])
-    except Exception:
+    except ImportError as ex:
+        log.warning("huggingface_hub is missing: %s", ex)
+        return None
+    try:
+        d = snapshot_download(model_id, local_files_only=True, allow_patterns=FILES)
+        if all(os.path.isfile(os.path.join(d, f)) for f in FILES):
+            return d
+    except Exception as ex:  # not in the cache (the exception type differs between versions)
+        log.debug("not cached: %s", ex)
+    if not download:
+        return None
+    try:
+        return snapshot_download(model_id, revision=REVISION if model_id == MODEL_ID else None, allow_patterns=FILES)
+    except Exception as ex:
+        log.warning("embedding model not available: %s: %s", type(ex).__name__, ex)
         return None
 
 

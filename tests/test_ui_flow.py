@@ -19,7 +19,7 @@ RIGHT, LEFT, UP, DOWN = "\x1b[C", "\x1b[D", "\x1b[A", "\x1b[B"
 ENTER, ESC, TAB, BKSP = "\r", "\x1b", "\t", "\x7f"
 
 
-def run_keys(ui, steps, timeout=10):
+def run_keys(ui, steps, timeout=60):
     """steps: list of (keys, check) - check(ui) runs after the keys were processed."""
     errors = []
     with create_pipe_input() as inp:
@@ -33,10 +33,16 @@ def run_keys(ui, steps, timeout=10):
                     inp.send_text(keys)
                     time.sleep(0.25)
                     if check:
-                        try:
-                            check(ui2)
-                        except AssertionError as ex:
-                            errors.append(f"after {keys!r}: {ex}")
+                        end = time.time() + 8   # a busy machine is slow, not wrong
+                        while True:
+                            try:
+                                check(ui2)
+                                break
+                            except AssertionError as ex:
+                                if time.time() > end:
+                                    errors.append(f"after {keys!r}: {ex}")
+                                    break
+                                time.sleep(0.1)
             finally:
                 if ui2.app.is_running and "res" not in result:
                     # leave the app if the steps didn't

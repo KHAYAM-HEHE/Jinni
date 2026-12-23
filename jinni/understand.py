@@ -231,7 +231,7 @@ def _calc(expr: str):
         raise ValueError("not arithmetic")
     try:
         v = ev(ast.parse(expr.replace("^", "**").replace("x", "*"), mode="eval").body)
-    except Exception:
+    except (SyntaxError, ValueError, ArithmeticError, KeyError, TypeError, RecursionError, MemoryError):
         return None
     if isinstance(v, float):
         v = int(v) if v.is_integer() else round(v, 10)

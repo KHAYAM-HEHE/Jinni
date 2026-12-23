@@ -30,6 +30,9 @@ import os
 import re
 from dataclasses import asdict, dataclass, field
 
+from . import store
+from .quoting import _State, cmd_double, ps_single, quote, sh_single
+
 NAME_RE = re.compile(r"[A-Za-z_][\w.-]*$")
 VAR_RE = re.compile(r"\{(\w+)\}")
 RESERVED = {"cd", "exit", "quit", "help", "cls", "clear"}
@@ -115,9 +118,37 @@ def _unquote(v: str) -> str:
 
 
 def _quote(v: str, flavor: str) -> str:
-    if v and re.search(r"\s", v) and not (v[0] == v[-1] and v[0] in "\"'"):
+    """A value you typed, as one argument. $names still expand; anything that would *run* something doesn't."""
+    if not re.search(r"[\s;&|<>()`'\"]", v):
+        return v
+    if not re.search(r"\$\(|[`\"\\]", v):
         return f'"{v}"'
-    return v
+    return quote(v, flavor)
+
+
+def _insert(step: str, values: dict[str, str], flavor: str) -> str:
+    """Fill {vars}, escaping each value for where it stands: inside '...', inside "...", or on its own."""
+    st = _State(flavor)
+    out, pos = "", 0
+    for m in VAR_RE.finditer(step):
+        lit = step[pos:m.start()]
+        st.feed(lit)
+        out += lit
+        pos = m.end()
+        v = values.get(m.group(1))
+        if v is None:
+            out += m.group(0)
+        elif st.q == "'":
+            out += sh_single(v) if flavor == "sh" else ps_single(v)
+        elif st.q == '"' and flavor == "cmd":
+            out += cmd_double(v)
+        elif st.q == '"':
+            esc = "\\" if flavor == "sh" else "`"
+            out += re.sub(r'(["`]|\$\()', lambda x: esc + x.group(1), v)
+        else:
+            out += _quote(v, flavor)
+        st.seen += "x"
+    return out + step[pos:]
 
 
 def parse_definition(text: str, flavor: str) -> UserCommand:
@@ -166,40 +197,43 @@ class UserCommands:
         self.path = path
         self.items: dict[str, UserCommand] = {}
         self.version = 0
-        self.load()
+        try:
+            self.load()
+        except OSError as ex:
+            store.log.error("could not read your commands: %s", ex)
 
     def load(self):
+        data = store.read_json(self.path) or {}  # OSError: can't be opened now, so don't replace what's there
         self.items = {}
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
-            for d in data.get("commands", []):
-                try:
-                    uc = UserCommand(**d)
-                    self.items[uc.name.lower()] = uc
-                except TypeError:
-                    pass
-        except (OSError, json.JSONDecodeError):
-            pass
+        for d in data.get("commands") or []:
+            try:
+                uc = UserCommand(**d)
+                self.items[uc.name.lower()] = uc
+            except (TypeError, AttributeError) as ex:
+                store.log.warning("skipped one of your commands: %s", ex)
         self.version += 1
 
     def save(self):
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            json.dump({"commands": [asdict(c) for c in self.items.values()]}, f, indent=2, ensure_ascii=False)
+        # these you wrote yourself: if they can't be saved, say so (OSError reaches the shell)
+        store.atomic_write(self.path, json.dumps({"commands": [asdict(c) for c in self.items.values()]},
+                                                 indent=2, ensure_ascii=False))
         self.version += 1
 
     def get(self, name: str) -> UserCommand | None:
         return self.items.get(name.lower())
 
     def add(self, uc: UserCommand):
-        self.items[uc.name.lower()] = uc
-        self.save()
+        with store.locked(self.path):
+            self.load()  # keep what another terminal defined
+            self.items[uc.name.lower()] = uc
+            self.save()
 
     def remove(self, name: str) -> bool:
-        if self.items.pop(name.lower(), None):
-            self.save()
-            return True
+        with store.locked(self.path):
+            self.load()
+            if self.items.pop(name.lower(), None):
+                self.save()
+                return True
         return False
 
     # -------------------------------------------------- calling
@@ -247,7 +281,7 @@ class UserCommands:
             raise MissingArgs(uc, missing, values)
         out: list[tuple[str, str]] = []
         for step in uc.steps:
-            s = VAR_RE.sub(lambda m: _quote(values.get(m.group(1), m.group(0)), uc.flavor), step)
+            s = _insert(step, values, uc.flavor)
             if self.is_call(s) and split_args(s)[0].lower() != uc.name.lower():
                 out += self.expand(s, _depth + 1)
             elif self.is_call(s):

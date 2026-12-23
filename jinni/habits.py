@@ -14,7 +14,10 @@ import os
 import re
 import time
 
-from .engine import Candidate, DANGER_RE
+from . import store
+from .danger import is_dangerous
+from .engine import Candidate
+from .quoting import quote
 
 SKIP = {"cls", "clear", "exit", "quit", "clear-host", ""}
 GIT_SUBS = """add am archive bisect blame branch bundle checkout cherry-pick citool clean clone commit config describe
@@ -31,21 +34,20 @@ class Sequences:
     def __init__(self, path: str):
         self.path = path
         self.data = {"next": {}, "dirnext": {}, "dir": {}}
+        self.load()
+
+    def load(self) -> bool:
+        """False: the file can't be opened right now, so it must not be saved over."""
         try:
-            with open(path, encoding="utf-8") as f:
-                d = json.load(f)
-            for k in self.data:
-                self.data[k] = d.get(k, {})
-        except (OSError, ValueError):
-            pass
+            d = store.read_json(self.path) or {}
+        except OSError as ex:
+            store.log.error("could not read habits: %s", ex)
+            return False
+        self.data = {k: d[k] if isinstance(d.get(k), dict) else {} for k in ("next", "dirnext", "dir")}
+        return True
 
     def save(self):
-        try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, ensure_ascii=False)
-        except OSError:
-            pass
+        store.save(self.path, json.dumps(self.data, ensure_ascii=False))
 
     @staticmethod
     def _bump(table: dict, key: str, val: str, cap: int = 40):
@@ -57,8 +59,15 @@ class Sequences:
 
     def record(self, prev: str | None, cmd: str, cwd: str):
         cmd = _key(cmd)
-        if cmd.lower() in SKIP:
+        if cmd.lower() in SKIP or store.has_secret(cmd):
             return
+        if prev and store.has_secret(prev):
+            prev = None
+        with store.locked(self.path):
+            if self.load():  # another terminal may have added to it
+                self._record(prev, cmd, cwd)
+
+    def _record(self, prev: str | None, cmd: str, cwd: str):
         d = os.path.normcase(os.path.abspath(cwd))
         self._bump(self.data["dir"], d, cmd, cap=60)
         if prev and _key(prev).lower() not in SKIP:
@@ -138,7 +147,7 @@ def suggest_fix(command: str, cwd: str, executor, usercmds, message: str | None 
     first = toks[0]
 
     def cand(fixed: str, why: str) -> Candidate:
-        return Candidate(fixed, why, "fix", 1.0, "", bool(DANGER_RE.search(fixed)), [])
+        return Candidate(fixed, why, "fix", 1.0, "", is_dangerous(fixed, cwd), [])
 
     # 1. the program itself doesn't exist -> nearest real command
     bare = first.strip("\"'")
@@ -183,7 +192,6 @@ def suggest_fix(command: str, cwd: str, executor, usercmds, message: str | None 
         if m:
             real = next(o for o in options if o.lower() == m[0])
             new = os.path.join(parent, real) if parent else real
-            if " " in new:
-                new = f'"{new}"'
+            new = quote(new, executor.flavor, path=True)
             return cand(s.replace(t, new, 1), f"{raw} doesn't exist here - did you mean {real}?")
     return None

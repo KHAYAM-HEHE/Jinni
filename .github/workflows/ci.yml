@@ -35,6 +35,10 @@ jobs:
         run: python tests/test_languages_run.py
       - name: Messy requests (typos, filler, chatter, nonsense)
         run: python tests/test_understand.py
+      - name: Hostile names can't run code
+        run: python tests/test_quoting.py ps cmd
+      - name: Danger rules, secrets, damaged files, crashes
+        run: python tests/test_reliability.py
       - name: Recipes that change files, run for real
         run: python tests/test_write_recipes_run.py ps cmd
       - name: Retrieval quality
@@ -67,6 +71,10 @@ jobs:
         run: python tests/test_ui_flow.py
       - name: Your own commands
         run: python tests/test_usercmds.py
+      - name: Hostile names can't run code
+        run: python tests/test_quoting.py sh
+      - name: Danger rules, secrets, damaged files, crashes
+        run: python tests/test_reliability.py
       - name: Platform variants
         run: python tests/test_platforms.py
       - name: Read-only bash recipes, executed for real

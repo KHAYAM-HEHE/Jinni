@@ -17,9 +17,11 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
 
+from . import store
 from .kb import ENTRIES, Entry, PLACEHOLDER_RE
+from .store import log
+from .tfidf import TfIdf, char_grams, word_grams
 
 SYN = {
     "directory": "folder", "directories": "folder", "dir": "folder", "dirs": "folder", "folders": "folder",
@@ -77,20 +79,15 @@ class Index:
         self.texts = texts
         self.n_owners = (max(owners) + 1) if owners else 0
         norm = [normalize(t) for t in texts]
-        self.wv = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r"[^\s]+")
-        self.cv = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True)
-        if texts:
-            self.W = self.wv.fit_transform(norm)
-            self.C = self.cv.fit_transform(norm)
+        self.words = TfIdf(norm, word_grams)
+        self.chars = TfIdf(norm, char_grams)
         self.dense: np.ndarray | None = None
 
     def sparse_scores(self, query: str) -> np.ndarray:
         if not self.texts:
             return np.zeros(0)
         qn = normalize(query)
-        w = (self.W @ self.wv.transform([qn]).T).toarray().ravel()
-        c = (self.C @ self.cv.transform([qn]).T).toarray().ravel()
-        return 0.55 * w + 0.45 * c
+        return 0.55 * self.words.scores(qn) + 0.45 * self.chars.scores(qn)
 
     def owner_scores(self, query: str, qvec: np.ndarray | None) -> np.ndarray:
         """Per-owner score = max over that owner's docs."""
@@ -117,18 +114,19 @@ class Embedder:
         self._lock = threading.Lock()
         self.model = None
 
-    def load(self):
+    def load(self, download: bool = True):
         try:
             os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
             os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
             from .minilm import MiniLM, find_model_dir
-            d = find_model_dir(self.MODEL)
+            d = find_model_dir(self.MODEL, download)
             if not d:
                 raise RuntimeError("embedding model not found and could not be downloaded")
             self.model = MiniLM(d)
             self.ready = True
         except Exception as ex:  # pragma: no cover - optional dependency
             self.error = f"{type(ex).__name__}: {ex}"
+            log.warning("embedding model unavailable: %s", self.error)
 
     def encode(self, texts: list[str], batch: int = 64) -> np.ndarray:
         # lock per batch, so a single query encode can slip in between batches of a bulk job
@@ -144,29 +142,61 @@ class Embedder:
 class Memory:
     """Personal RAG store: (natural-language query -> command actually run)."""
 
+    LIMIT = 5000
+
     def __init__(self, path: str):
         self.path = path
         self.items: list[dict] = []
         self.load()
 
-    def load(self):
+    def load(self) -> bool:
+        """False: the file is there but can't be opened right now, so it must not be saved over."""
+        try:
+            text = store.read_text(self.path)
+        except FileNotFoundError:
+            self.items = []
+            return True
+        except UnicodeError as ex:
+            store.keep_broken(self.path, ex)
+            self.items = []
+            return True
+        except OSError as ex:
+            log.error("could not read memory: %s", ex)
+            return False
         self.items = []
-        if os.path.exists(self.path):
-            with open(self.path, encoding="utf-8") as f:
-                for line in f:
-                    try:
-                        self.items.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        pass
+        bad = 0
+        for line in text.split("\n"):
+            if not line.strip():
+                continue
+            try:
+                it = json.loads(line)
+                if not all(isinstance(it.get(k), str) for k in ("query", "command", "flavor")):
+                    raise ValueError
+                self.items.append(it)
+            except (ValueError, AttributeError):
+                bad += 1
+        if bad:  # keep the damaged original next to the clean copy
+            store.keep_broken(self.path, f"{bad} unreadable line(s)")
+            self.save()
+        return True
 
     def save(self):
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            for it in self.items:
-                f.write(json.dumps(it, ensure_ascii=False) + "\n")
+        if len(self.items) > self.LIMIT:  # forget what you haven't used for longest (never what you taught)
+            keep = sorted(self.items, key=lambda it: (bool(it.get("taught")), it.get("ts", 0)))[-self.LIMIT:]
+            ids = {id(it) for it in keep}
+            self.items = [it for it in self.items if id(it) in ids]
+        store.save(self.path, "".join(json.dumps(it, ensure_ascii=False) + "\n" for it in self.items))
 
     def record(self, query: str, command: str, flavor: str, comment: str = "", cwd: str | None = None,
                taught: bool = False):
+        if not taught and (store.has_secret(query) or store.has_secret(command)):
+            return  # never keep a password or token you typed once
+        with store.locked(self.path):
+            if not self.load():  # another terminal may have learned something meanwhile
+                return
+            self._record(query, command, flavor, comment, cwd, taught)
+
+    def _record(self, query, command, flavor, comment, cwd, taught):
         q = query.strip()
         cwd = os.path.normcase(os.path.abspath(cwd)) if cwd else None
         for it in self.items:
@@ -189,15 +219,19 @@ class Memory:
         self.save()
 
     def forget(self, pred) -> int:
-        n = len(self.items)
-        self.items = [it for it in self.items if not pred(it)]
-        if len(self.items) != n:
-            self.save()
-        return n - len(self.items)
+        with store.locked(self.path):
+            if not self.load():
+                return 0
+            n = len(self.items)
+            self.items = [it for it in self.items if not pred(it)]
+            if len(self.items) != n:
+                self.save()
+            return n - len(self.items)
 
     def clear(self):
-        self.items = []
-        self.save()
+        with store.locked(self.path):
+            self.items = []
+            self.save()
 
 
 # ---------------------------------------------------------------- retriever
@@ -265,15 +299,23 @@ class Retriever:
                 idx.dense = self.embedder.encode(self._user_texts)
                 self._user_dense_for = idx
             except Exception:
+                log.exception("your commands: embeddings skipped")
                 idx.dense = None
         s = idx.owner_scores(query, qv if idx.dense is not None else None)
         return [(int(i), float(s[i])) for i in np.argsort(-s) if s[i] >= min_score]
 
     # -- dense
-    def start_dense(self, on_ready=None):
+    def start_dense(self, on_ready=None, download: bool = True):
         def run():
+            try:
+                load()
+            except Exception:
+                log.exception("dense retrieval failed; using keyword search")
+                self.dense_status = "unavailable"
+
+        def load():
             self.dense_status = "loading"
-            self.embedder.load()
+            self.embedder.load(download)
             if not self.embedder.ready:
                 self.dense_status = "unavailable"
                 return
@@ -296,10 +338,10 @@ class Retriever:
             if os.path.exists(p):
                 try:
                     v = np.load(p)
-                    if v.shape[0] == len(texts):
+                    if v.shape == (len(texts), 384):
                         return v
-                except Exception:
-                    pass
+                except Exception as ex:
+                    log.warning("ignoring damaged embedding cache: %s", ex)
         v = self.embedder.encode(texts)
         try:
             os.makedirs(self.cache_dir, exist_ok=True)
@@ -314,6 +356,7 @@ class Retriever:
         try:
             return self.embedder.encode([text])[0]
         except Exception:
+            log.exception("query embedding failed")
             return None
 
     # -- search

@@ -13,14 +13,14 @@ C:\project> npm run dev                    <- press ->: one faded "ghost" on the
 C:\project> npm run dev                    <- press -> again: real, editable text. Enter runs it.
 ```
 
-There's no cloud and no API key, and nothing leaves your machine. Jinni combines retrieval over about 240 hand-written commands, MiniLM embeddings running in pure numpy, your own history and your project's files. An optional 0.5B code model adds one extra suggestion.
+There's no cloud and no API key, and nothing leaves your machine. Jinni combines retrieval over 389 hand-written recipes, MiniLM embeddings running in pure numpy, your own history and your project's files. An optional 0.5B code model adds one extra suggestion.
 
 ## Install
 
 **VS Code (easiest).** Download `jinni-terminal-<version>.vsix` from [Releases](https://github.com/KHAYAM-HEHE/Jinni/releases) and install it:
 
 ```
-code --install-extension jinni-terminal-0.4.0.vsix
+code --install-extension jinni-terminal-0.5.0.vsix
 ```
 
 or open the Extensions view, click **…**, then **Install from VSIX…**. Then pick **Jinni** in the terminal **+ ▾** menu (or press `Ctrl+Alt+K`). The first launch sets up its own private Python environment, which takes about a minute. You only need [Python 3.10+](https://www.python.org/downloads/) installed.
@@ -141,7 +141,7 @@ It also covers everyday jobs: opening sites (`open github`), searching Google or
 
 Other behaviour:
 - **Raw commands work as usual.** `git status`, `dir /b`, `Get-Process` and `ls -la` run directly. To force raw mode, prefix the line with `!`. To force suggestions, prefix it with `?`.
-- **Destructive commands need two presses.** `Remove-Item`, `rm -rf`, `taskkill` and `git reset --hard` all need **⏎** twice. Destructive recipes are only suggested when your request uses a destructive word (delete, kill, wipe…).
+- **Destructive suggestions need two presses.** Deleting, killing, `git reset --hard`, force pushes, `terraform destroy`, `kubectl delete`, `curl … | sh` and `>` onto an existing file all need **⏎** twice. A command you type yourself and run directly is not held up. Destructive recipes are only suggested when your request uses a destructive word (delete, kill, wipe…).
 - **Missing slots appear as placeholders.** For example, `<file>` is highlighted and Jinni won't run the command until you fill it in (**tab** jumps to it).
 - **Builtins act on the shell itself.** These are `cd` (including `cd -`, `cd /d`, `Set-Location`), `set X=Y`, `$env:X = ...`, `export X=Y`, and venv `activate`/`deactivate`. They update Jinni's own state, just like a real shell.
 
@@ -176,10 +176,11 @@ cd jinni
 python -m jinni                 :: or double-click / PATH-add jinni.bat
 python -m jinni --shell cmd     :: generate & run cmd.exe commands   (also: ps, bash)
 python -m jinni --no-ai         :: skip the local LLM (retrieval only, lightest)
-python -m jinni -q "find files larger than 100mb"   :: one-shot: print suggestions
+python -m jinni -q "find files larger than 100mb"   :: one-shot: print suggestions (add --ai to ask the local model too)
+python -m jinni doctor         :: check that everything works
 ```
 
-Inside the shell: `:help`, `:shell cmd|ps|bash`, `:ai on|off`, `:status`, `:memory`, `:forget`, `exit`.
+Inside the shell: `:help`, `:shell cmd|ps|bash`, `:ai on|off`, `:status`, `:doctor`, `:memory`, `:forget`, `exit`.
 
 **Use it as your default terminal.** In Windows Terminal, open Settings → Add a new profile, and set the command line to:
 ```
@@ -187,7 +188,7 @@ python -m jinni
 ```
 with the starting directory set to this folder (or use the full path to `jinni.bat`).
 
-**Requirements:** Python 3.10+ with `prompt_toolkit numpy scikit-learn pygments tokenizers safetensors huggingface_hub`. The `✦` generator also needs `torch transformers`. On first use, the models download from Hugging Face: MiniLM is about 90 MB and Qwen2.5-0.5B about 1 GB. After that, Jinni works offline.
+**Requirements:** Python 3.10+ with `prompt_toolkit numpy pygments tokenizers safetensors huggingface_hub`. The `✦` generator also needs `torch transformers`. On first use, the models download from Hugging Face: MiniLM is about 90 MB and Qwen2.5-0.5B about 1 GB. After that, Jinni works offline.
 
 **Choosing the local model.** These numbers come from `tests/eval_llm.py`, which sends 12 requests through the real RAG path on a CPU-only Core Ultra 9:
 
@@ -201,6 +202,13 @@ To switch, set `"llm_model"` in `~/.jinni/config.json`. The model's output is al
 
 **Config** lives in `~/.jinni/config.json` (`flavor`, `ai`, `llm_backend`: `transformers`|`ollama`|`off`, `llm_model`, `ollama_model`, `dense`, `max_suggestions`). History, memory and logs are kept in the same folder.
 
+## Safety and privacy
+
+- **Names can't become commands.** A file called `$(something).txt` or `a & b.txt` is escaped for the shell and the exact spot it lands in. The same goes for names from a project you just cloned. `tests/test_quoting.py` attacks every recipe in all three shells.
+- **Passwords and tokens aren't saved.** Lines that look like they contain one stay out of history, memory and habits. This is pattern matching, so it won't catch every secret. If you put one in a `:def` or `:teach`, Jinni saves it but warns you.
+- **Your files survive crashes.** They're written in one step, several terminals can share them, and a damaged file is set aside instead of overwritten.
+- **When something breaks,** run `jinni doctor`. Errors go to `~/.jinni/jinni.log`, which stays on your computer.
+
 ## Tests
 
 ```
@@ -213,6 +221,8 @@ python tests/test_languages.py      # 69 requests across C/C++, Go, Java, Python
 python tests/test_languages_run.py  # writes hello-worlds, asks Jinni, runs the answer (skips missing toolchains)
 python tests/test_recipes_run.py    # actually executes every read-only recipe in cmd, PowerShell and bash
 python tests/test_write_recipes_run.py  # runs the recipes that change files and checks the result; builds hello-worlds
+python tests/test_quoting.py        # hostile file names and values against every recipe, in all three shells
+python tests/test_reliability.py    # danger rules, secrets, damaged files, two terminals at once, crash recovery
 python tests/test_understand.py     # messy requests: typos, filler, slang, chatter, nonsense, dangerous text
 python tests/eval_retrieval.py --dense
 python tests/eval_llm.py [model]    # generator quality/latency through the RAG path

@@ -6,8 +6,10 @@ import os
 import re
 from dataclasses import dataclass, field
 
+from .danger import DANGER_RE, is_dangerous
 from .kb import Entry, by_id
 from .retriever import Retriever, normalize
+from .store import log
 from .slots import RUNNER_EXT, STOPWORDS, extract, fill, render, retrieval_text, Extraction
 
 # words that carry no "which thing" information when comparing two requests
@@ -66,11 +68,6 @@ def adapt_memory(old_query: str, new_query: str, command: str, comment: str):
         pen += 0.3 if re.search(r"(?<![\w])" + re.escape(surf) + r"(?![\w])", command, re.I) else 0.08
     pen += 0.22 * len(added)
     return command, comment, pen
-
-DANGER_RE = re.compile(
-    r"\b(rm\s+-\w*[rf]|rmdir\s+/s|del\s|erase\s|Remove-Item|format\s+[a-z]:|shutdown|Stop-Computer|Restart-Computer|"
-    r"reboot|taskkill|Stop-Process|pkill|kill\s+-9|git\s+reset\s+--hard|git\s+clean|prune|mkfs|dd\s+if=|Clear-RecycleBin|"
-    r"diskpart|reg\s+delete)", re.I)
 
 DESTRUCTIVE_WORDS = re.compile(
     r"\b(delete|remove|rm|del|erase|wipe|clean|clear|kill|stop|end|terminate|force|shut|shutdown|restart|reboot|"
@@ -248,7 +245,7 @@ class Engine:
                 proj = self.context.project(cwd)[0]
                 kinds, pm = set(proj.kinds), proj.pm
             except Exception:
-                pass
+                log.exception("folder scan skipped")
 
         # "make / create / new file X" without run/compile words: you want the file itself
         create_ask = bool(CREATE_VERB.search(query)) and not RUN_VERB.search(query)
@@ -396,7 +393,7 @@ class Engine:
             need = VERB_REQUIRED.get(e.id)
             if need is not None and not need.search(query):
                 score -= 0.3  # rewriting / renaming / moving files only answers a request to do that
-            danger = e.danger or bool(DANGER_RE.search(cmd))
+            danger = e.danger or is_dangerous(cmd, cwd)
             if e.id == "write_text" and f.values.get("file") and cwd and os.path.isfile(os.path.join(cwd, str(f.values["file"]))):
                 danger = True  # overwriting a file that exists: ask twice
                 comment += "  (it exists - this replaces its contents!)"
@@ -421,7 +418,7 @@ class Engine:
             if adapted:
                 comment = (comment or f"like what you ran for \"{it['query']}\"")
             cands.append(Candidate(command, comment or "you ran this before for: " + it["query"],
-                                   "memory", sim + boost, "", bool(DANGER_RE.search(command)), []))
+                                   "memory", sim + boost, "", is_dangerous(command, cwd), []))
 
         # the folder you're in: package.json scripts, venv python, compose services, README commands...
         if self.context is not None:
@@ -433,12 +430,15 @@ class Engine:
                     sim -= 0.18 * min(2, len(unexplained))  # fixed commands: an unexplained word means you want something else
                     if destructive_ask and not DANGER_RE.search(cmd):
                         sim -= 0.25  # "kill python" is not a request to run your script
+                    if pc.kind == "readme":  # "install requests" is not the README's "Install" section
+                        said = {n for n, _ in content_tokens(" ".join(pc.texts + [cmd]))}
+                        sim -= 0.35 * (sum(n not in said for n in q_content) / len(q_content) if q_content else 0)
                     if unix_cmd and not cmd.startswith(unix_cmd):
                         sim -= 0.2  # "which python" asks about python, it doesn't run your script
                     cands.append(Candidate(cmd, pc.comment, "project", sim + 0.12 + pc.boost, "",
-                                           bool(DANGER_RE.search(cmd)), []))
+                                           is_dangerous(cmd, cwd), []))
             except Exception:
-                pass
+                log.exception("project commands skipped")
 
         # dedupe by command, keep best
         best: dict[str, Candidate] = {}
