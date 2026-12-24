@@ -42,7 +42,7 @@ from .store import has_secret, log
 PROMPT, GHOST, SOLID, DONE = "prompt", "ghost", "solid", "done"
 PLACEHOLDER = re.compile(r"<(\w+)>")
 FLAVOR_LABEL = {"cmd": "cmd", "ps": "pwsh", "sh": "bash"}
-SOURCE_GLYPH = {"kb": "•", "memory": "★", "ai": "✦", "user": "⚙"}
+SOURCE_GLYPH = {"kb": "•", "lib": "◦", "memory": "★", "ai": "✦", "user": "⚙"}
 
 STYLE = Style.from_dict({
     "prompt": "",
@@ -61,6 +61,7 @@ STYLE = Style.from_dict({
     "menu.cmd": "#9aa0b8",
     "menu.comment": "#56705c",
     "menu.glyph.kb": "#7aa2f7",
+    "menu.glyph.lib": "#7dcfff",
     "menu.glyph.memory": "#e0af68",
     "menu.glyph.ai": "#bb9af7",
     "menu.pos": "#565a6e",

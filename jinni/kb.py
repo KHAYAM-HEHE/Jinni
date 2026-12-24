@@ -282,7 +282,8 @@ E("rename_ext", ["change extension of all files", "rename all ext files to ext2"
   "Change the extension of all *.{{ext}} files to .{{ext2}}",
   cmd="ren *.{{ext}} *.{{ext2}}",
   ps="Get-ChildItem *.{{ext}} | Rename-Item -NewName { $_.BaseName + '.{{ext2}}' }",
-  sh="for f in *.{{ext}}; do mv \"$f\" \"${f%.{{ext}}}.{{ext2}}\"; done")
+  sh="for f in *.{{ext}}; do mv \"$f\" \"${f%.{{ext}}}.{{ext2}}\"; done",
+  rx=[r"\.?\b(?P<ext>(?!all|the|these|my|every|files?)\w{1,5})\s+(?:files?\s+)?(?:to|into)\s+\.?(?P<ext2>\w{1,5})\s*(?:files?)?\s*$"])
 E("symlink", ["create a symbolic link", "make a symlink", "link folder", "create shortcut link"],
   "Create a symbolic link {{dst}} pointing to {{src}}",
   cmd="mklink /d {{dst}} {{src}}", ps="New-Item -ItemType SymbolicLink -Path {{dst}} -Target {{src}}",
@@ -1343,6 +1344,17 @@ E("image_convert", ["convert png to jpg", "convert image format", "change pictur
   "Convert {{file}} to {{file:stem}}.{{ext}} with ImageMagick",
   **{f: "magick {{file}} {{file:stem}}.{{ext}}" for f in ("cmd", "ps", "sh")},
   rx=[r"\b(?:to|into|as)\s+(?:an?\s+)?\.?(?P<ext>png|jpe?g|webp|gif|bmp|ico|tiff?|avif|heic)\b"])
+E("doc_convert", ["convert docx to markdown", "convert markdown to pdf", "turn a word document into html", "convert document format"],
+  "Convert {{file}} to {{file:stem}}.{{ext}} with pandoc",
+  **{f: "pandoc {{file}} -o {{file:stem}}.{{ext}}" for f in ("cmd", "ps", "sh")},
+  rx=[r"\b(?:to|into|as)\s+(?:an?\s+)?\.?(?P<ext>md|markdown|docx|html|pdf|epub|odt|rst|latex|tex|pptx)\b"])
+E("video_trim", ["trim video from 10 to 20 seconds", "cut a piece out of a video", "clip part of an mp4 or mp3"],
+  "Cut {{file}} from {{from}} to {{to}} (seconds, or like 00:01:30) with ffmpeg",
+  **{f: "ffmpeg -ss {{from}} -to {{to}} -i {{file}} -c copy {{file:stem}}-cut{{file:ext}}" for f in ("cmd", "ps", "sh")},
+  rx=[r"\b(?:from\s+)?(?P<from>\d[\d:.]*)\s*(?:s|sec|seconds?)?\s*(?:to|until|till|-)\s*(?P<to>\d[\d:.]*)"])
+E("py_isort", ["sort python imports", "organize imports in python", "isort"],
+  "Sort the imports in the Python code with isort",
+  cmd="python -m isort .", ps="python -m isort .", sh="python3 -m isort .", tags="python")
 E("calc", ["open calculator", "calculator", "calc"], "Open the calculator",
   cmd="calc", ps="Start-Process calc", sh="calc.exe")
 E("screenshot", ["take a screenshot", "screen capture", "snip the screen", "screenshot"],
@@ -1399,9 +1411,13 @@ E('hello_js', ['hello world in javascript', 'hello world in js', 'hello world in
   ps='Set-Content hello.js \'console.log("hello world");\'',
   sh='printf \'%s\\n\' \'console.log("hello world");\' > hello.js')
 
+# ---------------------------------------------------------------- the other languages, toolchains and frameworks
+from .stacks import add_recipes  # noqa: E402
+
+add_recipes(E)
+_BY_ID = {e.id: e for e in ENTRIES}
+assert len(_BY_ID) == len(ENTRIES), "two recipes share an id"
+
 
 def by_id(eid: str) -> Entry | None:
-    for e in ENTRIES:
-        if e.id == eid:
-            return e
-    return None
+    return _BY_ID.get(eid)

@@ -11,9 +11,10 @@ C:\project> pnpm run dev                     ← → : ghost suggestion (↑/↓
 C:\project> pnpm run dev                     ← → again: real, editable. Enter runs it.
 ```
 
-- **Runs locally.** It works offline and sends nothing to the cloud. Suggestions come from retrieval over about 240 commands plus tiny embeddings, with an optional 0.5B code model.
-- **Reads your project.** It picks up package.json scripts, Python virtual environments, Docker Compose services, Makefile targets, Cargo/Go/.NET/Flutter, and commands quoted in your README.
+- **Runs locally.** It works offline and sends nothing to the cloud. Suggestions come from over 600 hand-written recipes and a built-in library of about 31,000 documented commands, with an optional 0.5B code model.
+- **Reads your project.** It picks up package.json scripts, Python virtual environments, Docker Compose services, Makefile targets, Cargo/Go/.NET/Flutter, Rails, Laravel, Terraform, Helm, Elixir, Zig and dozens more, and commands quoted in your README.
 - **Learns you.** It remembers your phrasing and your edits per folder. Press **→** on an empty line to predict your next command, and it fixes typos (`gti status` becomes `git status`).
+- **Any tool.** If it doesn't know a tool, `:learn TOOL` reads that tool's `--help` and suggests its commands from then on.
 - **Your own combos.** `:def go app = npm run build && node {app}` lets you run `go server`.
 - **Works in any shell.** It covers PowerShell, cmd and bash/WSL; switch with `:ps`, `:cmd` or `:bash`.
 

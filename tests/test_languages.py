@@ -132,8 +132,11 @@ CASES = [
     ("empty", "run index.php", "php index.php"),
 ]
 
+# recipes whose program isn't installed rank lower, so check both a bare machine and one with everything
+found = sh.engine.available
 ok = 0
-for folder, q, want in CASES:
+for everything, folder, q, want in [(e, *c) for e in (False, True) for c in CASES]:
+    sh.engine.available = (lambda w: True) if everything else found
     got = top(q, FOLDERS[folder], 3)
     if want is None:
         good = bool(got) and got[0].lower().startswith(("cd ", "set-location", "sl "))
@@ -142,14 +145,14 @@ for folder, q, want in CASES:
     ok += good
     if not good:
         fails.append(q)
-        print(f"FAIL [{folder}] {q!r}: want {want!r} got {got}")
+        print(f"FAIL [{folder}{', all tools installed' if everything else ''}] {q!r}: want {want!r} got {got}")
 
 for k, d in FOLDERS.items():
     if k != "empty" and not sh.context.project(d)[0].kinds:
         fails.append(f"kind:{k}")
         print(f"FAIL no project kind detected for {k}")
 
-print(f"languages: {ok}/{len(CASES)}" + ("" if not fails else f"  ({len(fails)} failed)"))
+print(f"languages: {ok}/{2 * len(CASES)}" + ("" if not fails else f"  ({len(fails)} failed)"))
 if not fails:
     print("languages: all passed")
 sys.exit(1 if fails else 0)

@@ -29,7 +29,7 @@ def _state(home: str):
         yield OK, "data folder", _tilde(home)
     except OSError as ex:
         yield BAD, "data folder", f"can't write to {_tilde(home)}: {ex.strerror}"
-    for name in ("config.json", "memory.jsonl", "sequences.json", "commands.json"):
+    for name in ("config.json", "memory.jsonl", "sequences.json", "commands.json", "learned.json"):
         path = os.path.join(home, name)
         if not os.path.exists(path):
             continue
@@ -81,6 +81,10 @@ def _models(home: str, config: dict):
     r = Retriever(Memory(os.path.join(home, "doctor-unused.jsonl")), os.path.join(home, "cache"))
     hit = r.search_kb("list files")
     yield (OK if hit and hit[0][0].id == "ls" else BAD), "recipes", f"{r.kb.n_owners} loaded, keyword search works"
+    from .library import Library
+    lib = Library(r, os.path.join(home, "learned.json"))
+    yield (OK, "library", f"{len(lib.ex):,} examples for {len(lib.by_head):,} tools" + (f", {len(lib.learned)} learned" if lib.learned else "")) \
+        if lib.load() else (BAD, "library", "missing or damaged: reinstall jinni-shell")
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     if find_model_dir(download=False):
         yield OK, "search model", "downloaded"

@@ -11,6 +11,8 @@ import re
 import shutil
 import sys
 
+from .stacks import INSTALL
+
 
 def detect() -> str:
     """'wsl' (bash reached from Windows, or Linux inside WSL), 'mac', or 'linux'."""
@@ -138,6 +140,9 @@ _PM_CMDS = {
 }
 
 _MISSING = object()
+
+for _id, _w, _win, _sh, _brew in INSTALL:
+    MAC["install_" + _id] = "brew install " + _brew
 
 
 def sh_template(entry_id: str, default: str, platform: str | None = None, pm: str | None = None):

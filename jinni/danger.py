@@ -36,6 +36,11 @@ DANGER_RE = re.compile("|".join([
     r"\baws\b.*\s(?:rm|rb|delete-\S+|terminate-\S+)\b", r"\b(?:gcloud|az)\b.*\sdelete\b", r"\bgh\s+\S+\s+delete\b",
     r"\bdrop\s+(?:table|database|schema|index|view)\b", r"\btruncate\s+table\b", r"\bdelete\s+from\b", r"\bdropdb\b",
     r"\bredis-cli\b.*\bflush(?:all|db)\b",
+    # any tool's own "delete" subcommand: `vagrant destroy`, `pulumi stack rm x`, `doctl compute droplet delete 1`
+    _POS + r"(?!(?:echo|printf|ls|dir|e?grep|rg|ag|findstr|Select-String|sls|man|tldr|which|where|code|vim?|nano|cd|mkdir|touch|cat|type|say|test|npm\s+run|yarn\s+run)\b)"
+    r"[A-Za-z][\w.-]*(?:\s+[A-Za-z][\w:./-]*){0,3}?\s+(?:destroy|delete|purge|wipe|erase|nuke|drop|terminate|unregister|flushall|flushdb|rmi|del)(?=\s|$)",
+    r"\b(?:podman|nerdctl)\s+(?:\w+\s+)?rm\b", r"\b(?:lv|vg|pv)remove\b", r"\berase[_-]flash\b",
+    r"\b(?:db:(?:drop|reset)|migrate:(?:fresh|reset|refresh)|ecto\.(?:drop|reset))\b", r"\b(?:migrate|db)\s+reset\b",
     # running code straight off the internet
     r"\b(?:curl|wget)\b.*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?(?:\S*/)?(?:ba|z|da|k|fi)?sh\b",
     r"\b(?:curl|wget)\b.*\|\s*(?:sudo\s+)?(?:python\d?|node|perl|ruby|php)\b",
@@ -45,6 +50,14 @@ DANGER_RE = re.compile("|".join([
 
 # `> file` (not >>, 2>&1, nul): replaces a file that's already there
 _REDIRECT = re.compile(r"(?<![>\-=\d&])(?:1)?>(?![>&=])\s*(\"[^\"]+\"|'[^']+'|[^\s;|&<>()]+)")
+
+
+# what a documented example says it does ("Destroy a droplet"): enough to ask twice, whatever the tool
+_SAYS = re.compile(r"^(?:forcefully |forcibly |force |recursively |permanently |interactively )*(?:delet|destroy|drop|purg|wip|eras|flush|terminat|overwrit|shred|nuke|format (?:a |the )?(?:disk|partition|drive|volume))", re.I)
+
+
+def sounds_dangerous(description: str, command: str) -> bool:
+    return bool(_SAYS.match(description)) and not re.search(r"--dry-run\b|\s(?:list|ls|show)\b", command)
 
 
 def is_dangerous(command: str, cwd: str | None = None) -> bool:

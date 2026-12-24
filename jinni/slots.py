@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 from .kb import Entry, PLACEHOLDER_RE
 from .quoting import Val, printable, quote, render_template
+from .stacks import ALL_EXTS, runner_ext
 
 STOPWORDS = set("""
 a an the this that these those here there it its of in on at to for from by with into onto
@@ -59,7 +60,8 @@ FILE_EXT_RE = r"[A-Za-z0-9]{1,8}"
 KNOWN_FILE_EXTS = set(EXT_WORDS.values()) | set("""txt md py js ts json csv log pdf docx xlsx pptx java c cpp h hpp rs go
 html htm css yaml yml xml jpg jpeg png gif mp3 mp4 zip exe dll bat ps1 sh tmp bak pyc ipynb sql php rb kt swift
 toml ini cfg svg wav iso dat lock gz tgz tar 7z rar env conf jsx tsx vue mjs cjs whl msi apk dockerfile
-jar cs cc cxx hxx kts gradle scala lua dart r pl""".split())
+jar cs cc cxx hxx kts gradle scala lua dart r pl tf hcl proto graphql svelte astro csproj sln fs fsproj vb asp
+sqlite db parquet webp avif webm mkv mov flac ogg epub odt pem crt key csr patch diff wasm cbl csx jade scss sass less""".split()) | ALL_EXTS
 
 SIZE_UNITS = {"b": 1, "kb": 1024, "k": 1024, "mb": 1024 ** 2, "m": 1024 ** 2, "gb": 1024 ** 3, "g": 1024 ** 3,
               "tb": 1024 ** 4, "t": 1024 ** 4, "kib": 1024, "mib": 1024 ** 2, "gib": 1024 ** 3,
@@ -380,7 +382,7 @@ RUNNER_EXT = [(r"^python3?\s+\{\{file\}\}", ".py"), (r"^node\s+\{\{file\}\}", ".
               (r"^rustc\s+\{\{file\}\}", ".rs"), (r"^ruby\s+\{\{file\}\}", ".rb"), (r"^php\s+\{\{file\}\}", ".php"),
               (r"^gdb\s+(?:\./)?\{\{file:stem\}\}", (".cpp", ".cc", ".cxx", ".c")), (r"^uvicorn\s+\{\{file", ".py"),
               (r"^(?:pyinstaller --onefile|python3? -m (?:pdb|py_compile))\s+\{\{file\}\}", ".py"),
-              (r"^(?:Start-Process\s+|start /b\s+|nohup\s+)python3?\s+\{\{file\}\}", ".py")]
+              (r"^(?:Start-Process\s+|start /b\s+|nohup\s+)python3?\s+\{\{file\}\}", ".py")] + runner_ext()
 ENTRY_NAMES = ("run", "main", "app", "start", "server", "index", "manage", "cli", "__main__")
 
 
@@ -414,6 +416,8 @@ def fill(e: Entry, flavor: str, ex: Extraction, cwd: str | None = None) -> Fille
                     v = v.strip().strip("'\"`")
                     if e.slot_info(k)[0] == "path" and v.lower() in known_folders():
                         v = known_folders()[v.lower()]
+                    if e.slot_info(k)[0] == "ext":     # "to markdown" -> .md
+                        v = EXT_WORDS.get(v.lower(), v)
                     values[k] = v
                     from_query.add(k)
 
@@ -622,8 +626,8 @@ def _comment_value(e: Entry, slot: str, value: str | None, fmt: str | None) -> s
         n = int(value)
         return f"{n // 3600}h {n % 3600 // 60}m" if n >= 3600 else (f"{n // 60} min" if n >= 60 else f"{n}")
     if typ in ("path", "file"):
-        if fmt == "stem":
-            return _stem_of(value)
+        if fmt in ("stem", "ext"):
+            return _stem_of(value) if fmt == "stem" else os.path.splitext(value)[1]
         return {".": "the current directory", "..": "the parent directory", "~": "your home folder"}.get(value, value)
     if typ == "city" or slot == "city":
         return f"for {value}" if value else "for your location"
@@ -707,6 +711,8 @@ def _command_value(e: Entry, slot: str, value: str | None, fmt: str | None, flav
         if flavor == "sh":
             return Val((_SED_FIND if slot == "old" else _SED_WITH).sub(r"\\\1", value))
         return Val(_PS_FIND.sub(r"\\\1", value) if slot == "old" else value.replace("$", "$$"))
+    if fmt == "ext":  # clip.mp4 -> .mp4
+        return Val(os.path.splitext(value.strip("'\""))[1], "path")
     if typ in ("path", "file"):  # stem: main.cpp -> main (output name of a compiled program)
         return Val(_stem_of(value) if fmt == "stem" else _shell_path(value, flavor), "path")
     if typ == "city" or slot == "city":

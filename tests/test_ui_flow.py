@@ -63,6 +63,7 @@ def check(cond_fn, msg):
 
 def main():
     sh = Shell("ps", ai=False, dense=False)
+    sh.engine.available = lambda w: True   # this is about the keys, not about what is installed here
     ui = sh
     failures = []
 

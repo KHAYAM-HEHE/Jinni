@@ -254,6 +254,10 @@ class Executor:
             return True
         return bool(which(word))
 
+    def builtin_names(self) -> set[str]:
+        """Words the shell itself understands: never a tool to learn about."""
+        return UNIVERSAL | CMD_BUILTINS | PS_ALIASES | SH_BUILTINS | self.ps_commands
+
     def known_names(self) -> set[str]:
         """Every command name you could have meant (for typo fixes). Scanned once, lazily."""
         if getattr(self, "_known", None) is None:

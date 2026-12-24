@@ -2,7 +2,7 @@
   "name": "jinni-terminal",
   "displayName": "Jinni — a terminal you talk to",
   "description": "Type what you want in plain English, get a faded ghost command, press → to make it real. Learns your habits, reads your project, runs 100% locally.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "khadimsoft",
   "license": "MIT",
   "icon": "icon.png",

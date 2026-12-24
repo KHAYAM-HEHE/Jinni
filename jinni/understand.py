@@ -72,6 +72,11 @@ def known() -> set[str]:
     return _KNOWN
 
 
+def more_known(words: set[str]):
+    """Words the command library uses ("mount", "publish"): real words, so not typos either."""
+    known().update(words)
+
+
 def vocab() -> dict[str, int]:
     """Words people use to ask for things (recipe intents and descriptions) -> how often.
 

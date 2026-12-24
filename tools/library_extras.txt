@@ -1,0 +1,918 @@
+# Commands for popular tools that tldr-pages covers thinly or not at all. Read by tools/build_library.py.
+#   == TOOL | what the tool is
+#   description :: command        ({{x}} = blank to fill in)
+
+== helm | Package manager for Kubernetes.
+List installed releases :: helm list
+List releases in every namespace :: helm list --all-namespaces
+Show the status of a release :: helm status {{release_name}}
+Show the history of a release :: helm history {{release_name}}
+Go back to an earlier revision of a release :: helm rollback {{release_name}} {{1}}
+Uninstall a release :: helm uninstall {{release_name}}
+Search for a chart on Artifact Hub :: helm search hub {{keyword}}
+Search for a chart in your repositories :: helm search repo {{keyword}}
+Install or upgrade a release from a chart in this folder :: helm upgrade --install {{release_name}} .
+Show a chart's default values :: helm show values {{chart}}
+Render the templates without installing :: helm template .
+Check a chart for problems :: helm lint .
+Package a chart :: helm package .
+Download a chart's dependencies :: helm dependency update
+
+== deno | A secure runtime for JavaScript and TypeScript.
+Lint the code :: deno lint
+Run the tests :: deno test
+Type-check a file :: deno check {{path/to/file.ts}}
+Open an interactive prompt :: deno repl
+Run a file and restart when it changes :: deno run --watch {{path/to/file.ts}}
+Run a file with every permission :: deno run --allow-all {{path/to/file.ts}}
+Add a package :: deno add {{package_name}}
+Upgrade Deno itself :: deno upgrade
+
+== yarn | JavaScript package manager.
+Run a script from package.json :: yarn {{script_name}}
+Add a package :: yarn add {{package_name}}
+Add a development dependency :: yarn add --dev {{package_name}}
+Upgrade packages :: yarn upgrade
+Upgrade packages interactively :: yarn upgrade-interactive
+List installed packages :: yarn list --depth=0
+Clean the cache :: yarn cache clean
+Show outdated packages :: yarn outdated
+
+== pnpm | Fast, disk-efficient JavaScript package manager.
+Install every dependency :: pnpm install
+Add a package :: pnpm add {{package_name}}
+Add a development dependency :: pnpm add --save-dev {{package_name}}
+Install a package globally :: pnpm add --global {{package_name}}
+Remove a package :: pnpm remove {{package_name}}
+Run a script from package.json :: pnpm run {{script_name}}
+Update packages :: pnpm update
+List installed packages :: pnpm list
+Run a package without installing it :: pnpm dlx {{package_name}}
+Run a script in every workspace package :: pnpm --recursive run {{script_name}}
+Clean unused packages from the store :: pnpm store prune
+Explain why a package is installed :: pnpm why {{package_name}}
+
+== glab | GitLab from the command line.
+List merge requests :: glab mr list
+List my merge requests :: glab mr list --assignee=@me
+View a merge request :: glab mr view {{mr_number}}
+Check out a merge request :: glab mr checkout {{mr_number}}
+Clone a repository :: glab repo clone {{owner/repository}}
+List releases :: glab release list
+
+== mix | Build tool for Elixir.
+Install the dependencies :: mix deps.get
+Update every dependency :: mix deps.update --all
+Create the database :: mix ecto.create
+Run the database migrations :: mix ecto.migrate
+Undo the last database migration :: mix ecto.rollback
+Generate a database migration :: mix ecto.gen.migration {{migration_name}}
+Start the Phoenix server :: mix phx.server
+List the Phoenix routes :: mix phx.routes
+Create a new Phoenix project :: mix phx.new {{project_name}}
+Format the code :: mix format
+Lint the code with Credo :: mix credo
+Build a release :: mix release
+Install Phoenix :: mix archive.install hex phx_new
+
+== ansible-playbook | Run Ansible playbooks.
+Run a playbook :: ansible-playbook {{playbook.yml}}
+Run a playbook without changing anything, showing what would change :: ansible-playbook {{playbook.yml}} --check --diff
+Run a playbook with an inventory file :: ansible-playbook --inventory {{path/to/inventory}} {{playbook.yml}}
+Check a playbook's syntax :: ansible-playbook {{playbook.yml}} --syntax-check
+
+== ansible-galaxy | Install Ansible roles and collections.
+Install the roles and collections from requirements.yml :: ansible-galaxy install -r requirements.yml
+Create a new role :: ansible-galaxy init {{role_name}}
+
+== docker compose | Run multi-container apps with Docker.
+Build the images :: docker compose build
+Build the images without cache :: docker compose build --no-cache
+Start everything in the background :: docker compose up --detach
+Rebuild and start everything :: docker compose up --build
+Stop and remove everything, including volumes :: docker compose down --volumes
+Restart a service :: docker compose restart {{service_name}}
+Follow the logs of a service :: docker compose logs --follow {{service_name}}
+Open a shell in a running service :: docker compose exec {{service_name}} sh
+Run a one-off command in a service :: docker compose run --rm {{service_name}} {{command}}
+Pull the newest images :: docker compose pull
+Check and print the compose file :: docker compose config
+
+== docker | Containers.
+Open a shell in a running container :: docker exec -it {{container_name}} sh
+Follow a container's logs :: docker logs --follow {{container_name}}
+Copy a file out of a container :: docker cp {{container_name}}:{{path/in/container}} .
+Show how much disk space Docker uses :: docker system df
+Push an image to a registry :: docker push {{image_name}}
+Tag an image :: docker tag {{image_name}} {{new_name}}
+Show the live resource usage of containers :: docker stats
+Create a network :: docker network create {{network_name}}
+Create a volume :: docker volume create {{volume_name}}
+
+== kubectl | Control Kubernetes clusters.
+List pods :: kubectl get pods
+List pods in every namespace :: kubectl get pods --all-namespaces
+List deployments :: kubectl get deployments
+List services :: kubectl get services
+List nodes :: kubectl get nodes
+List namespaces :: kubectl get namespaces
+Show the logs of a pod :: kubectl logs {{pod_name}}
+Follow the logs of a pod :: kubectl logs --follow {{pod_name}}
+Open a shell in a pod :: kubectl exec -it {{pod_name}} -- sh
+Forward a local port to a pod :: kubectl port-forward {{pod_name}} {{8080}}:{{80}}
+Forward a local port to a service :: kubectl port-forward service/{{service_name}} {{8080}}:{{80}}
+Apply a manifest :: kubectl apply -f {{path/to/manifest.yaml}}
+Delete what a manifest created :: kubectl delete -f {{path/to/manifest.yaml}}
+Restart a deployment :: kubectl rollout restart deployment/{{deployment_name}}
+Undo a deployment :: kubectl rollout undo deployment/{{deployment_name}}
+Scale a deployment :: kubectl scale deployment/{{deployment_name}} --replicas={{3}}
+Switch to another context :: kubectl config use-context {{context_name}}
+List contexts :: kubectl config get-contexts
+Switch the default namespace :: kubectl config set-context --current --namespace={{namespace_name}}
+Show recent events :: kubectl get events --sort-by=.metadata.creationTimestamp
+Describe a pod :: kubectl describe pod {{pod_name}}
+Create a namespace :: kubectl create namespace {{namespace_name}}
+
+== psql | PostgreSQL command-line client.
+Connect to a database :: psql -d {{database_name}}
+Connect to a remote database :: psql -h {{host}} -U {{username}} -d {{database_name}}
+List databases :: psql -l
+Run a SQL file :: psql -d {{database_name}} -f {{path/to/file.sql}}
+Run one SQL query :: psql -d {{database_name}} -c "{{query}}"
+
+== mongosh | MongoDB shell.
+Connect to the local server :: mongosh
+Connect to a database :: mongosh {{database_name}}
+Run a script :: mongosh {{path/to/file.js}}
+
+== mongodump | Back up MongoDB.
+Back up a database :: mongodump --db {{database_name}} --out {{path/to/backup_directory}}
+
+== mongorestore | Restore a MongoDB backup.
+Restore a backup :: mongorestore {{path/to/backup_directory}}
+
+== mysql | MySQL command-line client.
+Connect as root :: mysql -u root -p
+Connect to a database :: mysql -u {{username}} -p {{database_name}}
+Run one SQL query :: mysql -u {{username}} -p -e "{{query}}"
+
+== redis-cli | Redis command-line client.
+Watch every command the server receives :: redis-cli monitor
+List keys :: redis-cli --scan
+Check that the server is running :: redis-cli ping
+Show server information :: redis-cli info
+Delete every key in every database :: redis-cli flushall
+
+== sqlite3 | SQLite command-line client.
+List the tables in a database :: sqlite3 {{path/to/database.db}} .tables
+Show the schema of a database :: sqlite3 {{path/to/database.db}} .schema
+
+== sqlcmd | Microsoft SQL Server command-line client.
+Connect to the local server :: sqlcmd -S localhost -E
+Connect with a user name :: sqlcmd -S {{host}} -U {{username}}
+Run a SQL file :: sqlcmd -S {{host}} -i {{path/to/file.sql}}
+
+== cqlsh | Cassandra shell.
+Connect to a host :: cqlsh {{host}}
+
+== clickhouse-client | ClickHouse command-line client.
+Connect to a host :: clickhouse-client --host {{host}}
+Run one query :: clickhouse-client --query "{{query}}"
+
+== kafka-topics | Manage Apache Kafka topics.
+List topics :: kafka-topics --bootstrap-server localhost:9092 --list
+Create a topic :: kafka-topics --bootstrap-server localhost:9092 --create --topic {{topic_name}}
+Describe a topic :: kafka-topics --bootstrap-server localhost:9092 --describe --topic {{topic_name}}
+
+== kafka-console-consumer | Read Kafka messages.
+Read a topic from the beginning :: kafka-console-consumer --bootstrap-server localhost:9092 --topic {{topic_name}} --from-beginning
+
+== kafka-console-producer | Send Kafka messages.
+Send messages to a topic :: kafka-console-producer --bootstrap-server localhost:9092 --topic {{topic_name}}
+
+== rabbitmqctl | Manage a RabbitMQ server.
+List queues :: rabbitmqctl list_queues
+List users :: rabbitmqctl list_users
+
+== nats | NATS messaging command-line client.
+Publish a message to a subject :: nats pub {{subject_name}} "{{message}}"
+Subscribe to a subject :: nats sub {{subject_name}}
+
+== airflow | Apache Airflow workflows.
+Run Airflow locally :: airflow standalone
+List the DAGs :: airflow dags list
+Start a DAG :: airflow dags trigger {{dag_id}}
+Test a DAG :: airflow dags test {{dag_id}}
+
+== spark-submit | Run Apache Spark applications.
+Run a Python application locally :: spark-submit --master local[*] {{path/to/app.py}}
+
+== prefect | Workflow orchestration.
+Start the Prefect server :: prefect server start
+
+== dagster | Data orchestration.
+Start the Dagster UI in development :: dagster dev
+
+== mlflow | Track machine-learning experiments.
+Open the MLflow UI on a port :: mlflow ui --port {{5000}}
+
+== tensorboard | TensorFlow's dashboard.
+Open TensorBoard for a log directory :: tensorboard --logdir {{path/to/log_directory}}
+
+== nvidia-smi | NVIDIA GPU status.
+Show GPU usage :: nvidia-smi
+Watch GPU usage :: nvidia-smi -l {{1}}
+
+== ollama | Run large language models locally.
+Chat with a model :: ollama run {{llama3.2}}
+Download a model :: ollama pull {{llama3.2}}
+List downloaded models :: ollama list
+Remove a model :: ollama rm {{model_name}}
+
+== mlx_lm.generate | Run language models on Apple silicon.
+Generate text with a model :: mlx_lm.generate --model {{model_name}} --prompt "{{prompt_text}}"
+
+== streamlit | Data apps in Python.
+Run an app :: streamlit run {{path/to/app.py}}
+
+== uvicorn | ASGI web server for Python.
+Serve an app and reload when the code changes :: uvicorn {{main}}:{{app}} --reload
+
+== gunicorn | WSGI web server for Python.
+Serve an app with a number of workers :: gunicorn --workers {{4}} {{main}}:{{app}}
+
+== celery | Distributed task queue for Python.
+Start a worker :: celery -A {{app_name}} worker --loglevel=info
+Start the scheduler :: celery -A {{app_name}} beat
+
+== alembic | Database migrations for SQLAlchemy.
+Run the migrations :: alembic upgrade head
+Create a migration from the models :: alembic revision --autogenerate -m "{{message}}"
+Undo the last migration :: alembic downgrade -1
+Show the migration history :: alembic history
+
+== vite | Frontend build tool.
+Start the development server :: npx vite
+Build for production :: npx vite build
+Preview the production build :: npx vite preview
+
+== eas | Build and submit Expo apps.
+Build an Android app in the cloud :: npx eas-cli build --platform android
+Build an iOS app in the cloud :: npx eas-cli build --platform ios
+Submit an app to the store :: npx eas-cli submit
+Publish an update :: npx eas-cli update
+
+== prisma | Database toolkit for Node.js.
+Set up Prisma in a project :: npx prisma init
+Create and apply a migration :: npx prisma migrate dev --name {{migration_name}}
+Apply the migrations in production :: npx prisma migrate deploy
+Open the database browser :: npx prisma studio
+Generate the client :: npx prisma generate
+Push the schema to the database without a migration :: npx prisma db push
+Read the schema from an existing database :: npx prisma db pull
+
+== drizzle-kit | Migrations for Drizzle ORM.
+Generate a migration :: npx drizzle-kit generate
+Apply the migrations :: npx drizzle-kit migrate
+Open the database browser :: npx drizzle-kit studio
+
+== jest | JavaScript testing.
+Run the tests :: npx jest
+Run the tests and watch for changes :: npx jest --watch
+Run the tests with coverage :: npx jest --coverage
+Update the snapshots :: npx jest --updateSnapshot
+
+== vitest | JavaScript testing for Vite.
+Run the tests once :: npx vitest run
+Run the tests with coverage :: npx vitest run --coverage
+
+== playwright | Browser testing.
+Run the browser tests :: npx playwright test
+Install the browsers :: npx playwright install
+Record a test by clicking :: npx playwright codegen {{https://example.com}}
+Open the test report :: npx playwright show-report
+
+== cypress | Browser testing.
+Open Cypress :: npx cypress open
+Run the browser tests :: npx cypress run
+
+== eslint | Lint JavaScript.
+Lint this project :: npx eslint .
+Lint and fix this project :: npx eslint . --fix
+
+== prettier | Format code.
+Format every file in this project :: npx prettier --write .
+Check the formatting :: npx prettier --check .
+
+== biome | Format and lint JavaScript.
+Format, lint and fix this project :: npx @biomejs/biome check --write .
+
+== storybook | Develop UI components.
+Start Storybook :: npx storybook dev -p 6006
+Set up Storybook :: npx storybook@latest init
+
+== shadcn | UI components for React.
+Set up shadcn/ui :: npx shadcn@latest init
+Add a component :: npx shadcn@latest add {{component_name}}
+
+== wrangler | Cloudflare Workers.
+Deploy a worker :: npx wrangler deploy
+Create a D1 database :: npx wrangler d1 create {{database_name}}
+Store a secret :: npx wrangler secret put {{secret_name}}
+
+== vercel | Deploy to Vercel.
+Deploy to production :: vercel --prod
+List deployments :: vercel ls
+Show the logs of a deployment :: vercel logs {{deployment_url}}
+Download the environment variables :: vercel env pull
+
+== netlify | Deploy to Netlify.
+Deploy to production :: netlify deploy --prod
+
+== supabase | Open-source Firebase alternative.
+Create a migration :: supabase migration new {{migration_name}}
+Push the migrations to the remote database :: supabase db push
+Reset the local database :: supabase db reset
+Deploy an edge function :: supabase functions deploy {{function_name}}
+Generate TypeScript types :: supabase gen types typescript --local
+
+== firebase | Google's app platform.
+Run Firebase locally :: firebase emulators:start
+Deploy only the hosting :: firebase deploy --only hosting
+Deploy only the functions :: firebase deploy --only functions
+
+== stripe | Stripe payments.
+Forward webhooks to a local server :: stripe listen --forward-to localhost:{{3000}}/webhook
+
+== cargo | Rust's package manager.
+Generate the documentation and open it :: cargo doc --open
+Run the project in release mode :: cargo run --release
+Check the code without building it :: cargo check
+Format the code :: cargo fmt
+Update the dependencies :: cargo update
+Run and restart when the code changes :: cargo watch -x run
+
+== rustup | Manage Rust versions.
+Update Rust :: rustup update
+Add a compilation target :: rustup target add {{wasm32-unknown-unknown}}
+
+== wasm-pack | Build WebAssembly from Rust.
+Build for the web :: wasm-pack build --target web
+
+== dart | The Dart language.
+Format the code :: dart format .
+Analyze the code :: dart analyze
+Add a package :: dart pub add {{package_name}}
+
+== flutter | Build apps for every platform.
+Run the app :: flutter run
+Run the app in Chrome :: flutter run -d chrome
+List connected devices :: flutter devices
+Build a web app :: flutter build web
+Build an iOS app :: flutter build ios
+Build an app bundle for Google Play :: flutter build appbundle
+Analyze the code :: flutter analyze
+Upgrade Flutter itself :: flutter upgrade
+
+== swift | The Swift language.
+Run the package :: swift run
+Run the tests :: swift test
+
+== dotnet | The .NET SDK.
+Run and restart when the code changes :: dotnet watch run
+Create a web API :: dotnet new webapi --name {{project_name}}
+Create a solution :: dotnet new sln --name {{solution_name}}
+Add a project to the solution :: dotnet sln add {{path/to/project.csproj}}
+Create a database migration :: dotnet ef migrations add {{migration_name}}
+Apply the database migrations :: dotnet ef database update
+Publish a single-file program for Windows :: dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+Remove the build output :: dotnet clean
+Format the code :: dotnet format
+
+== gradle | Build tool for the JVM.
+Run the application :: gradle run
+Install a debug build on the connected Android device :: gradle installDebug
+Build a debug APK :: gradle assembleDebug
+
+== mvn | Build tool for Java.
+Run a Spring Boot app :: mvn spring-boot:run
+Run one test class :: mvn test -Dtest={{TestClass}}
+Create a new project :: mvn archetype:generate -DgroupId={{com.example}} -DartifactId={{project_name}} -DarchetypeArtifactId=maven-archetype-quickstart -DinteractiveMode=false
+
+== sbt | Build tool for Scala.
+Run the program :: sbt run
+Open a Scala prompt with the project loaded :: sbt console
+Build a single runnable jar :: sbt assembly
+
+== cabal | Build tool for Haskell.
+Run the program :: cabal run
+Update the package list :: cabal update
+Open a prompt with the project loaded :: cabal repl
+
+== stack | Build tool for Haskell.
+Run the program :: stack run
+Open a prompt with the project loaded :: stack ghci
+
+== rails | Ruby on Rails.
+Run the tests :: rails test
+Generate a scaffold :: rails generate scaffold {{model_name}} {{field:type}}
+
+== bundle | Ruby dependency manager.
+Install the gems :: bundle install
+Show outdated gems :: bundle outdated
+Add a gem :: bundle add {{gem_name}}
+
+== composer | PHP dependency manager.
+Update every dependency :: composer update
+Add a package :: composer require {{vendor/package}}
+Show outdated packages :: composer outdated
+Rebuild the autoloader :: composer dump-autoload
+
+== php artisan | Laravel's command line.
+Run the database migrations :: php artisan migrate
+Recreate the database and fill it :: php artisan migrate:fresh --seed
+Create a model with a migration and controller :: php artisan make:model {{ModelName}} -mc
+Create a controller :: php artisan make:controller {{ControllerName}}
+Create a migration :: php artisan make:migration {{migration_name}}
+List the routes :: php artisan route:list
+Clear every cache :: php artisan optimize:clear
+
+== ng | Angular.
+Start the dev server :: ng serve
+Generate a component :: ng generate component {{component_name}}
+Generate a service :: ng generate service {{service_name}}
+Build for production :: ng build
+Run the tests :: ng test
+Create a new app :: ng new {{app_name}}
+
+== nest | NestJS.
+Generate a module :: nest generate module {{module_name}}
+Generate a controller :: nest generate controller {{controller_name}}
+Generate a REST resource :: nest generate resource {{resource_name}}
+Create a new project :: nest new {{project_name}}
+
+== python manage.py | Django's command line.
+Run the development server :: python manage.py runserver
+Create the migrations :: python manage.py makemigrations
+Apply the migrations :: python manage.py migrate
+Create an admin user :: python manage.py createsuperuser
+Create a new app :: python manage.py startapp {{app_name}}
+Open a Django shell :: python manage.py shell
+Collect the static files :: python manage.py collectstatic
+
+== conda | Python environments and packages.
+List environments :: conda env list
+Create an environment with a Python version :: conda create --name {{environment_name}} python={{3.12}}
+
+== istioctl | Istio service mesh.
+Install Istio :: istioctl install --set profile=demo
+Check the configuration for problems :: istioctl analyze
+
+== kustomize | Customize Kubernetes manifests.
+Build the manifests :: kustomize build {{path/to/directory}}
+
+== packer | Build machine images.
+Download the plugins :: packer init .
+Build the images in this folder :: packer build .
+
+== terragrunt | Wrapper for Terraform.
+Apply every module below this folder :: terragrunt run-all apply
+Preview every module below this folder :: terragrunt run-all plan
+
+== vault | HashiCorp Vault secrets.
+Read a secret :: vault kv get {{secret/name}}
+Store a secret :: vault kv put {{secret/name}} {{key=value}}
+Start a development server :: vault server -dev
+
+== pod | CocoaPods.
+Install the dependencies :: pod install
+
+== xcodebuild | Build Xcode projects.
+List the schemes :: xcodebuild -list
+Build a scheme :: xcodebuild -scheme {{scheme_name}} build
+
+== xcrun | Run Xcode tools.
+List the iOS simulators :: xcrun simctl list devices
+Start an iOS simulator :: xcrun simctl boot "{{device_name}}"
+
+== emulator | Android emulator.
+List the virtual devices :: emulator -list-avds
+Start a virtual device :: emulator -avd {{device_name}}
+
+== tauri | Desktop apps with web technology.
+Run the app in development :: npx tauri dev
+Build the installer :: npx tauri build
+
+== wails | Desktop apps with Go.
+Create a new project :: wails init -n {{project_name}}
+Run the app in development :: wails dev
+Build the app :: wails build
+
+== godot | Game engine.
+Export a release build :: godot --headless --export-release "{{preset_name}}" {{path/to/output}}
+
+== hugo | Static site generator.
+Create a post :: hugo new content posts/{{post_name}}.md
+Preview the site, drafts included :: hugo server --buildDrafts
+
+== forge | Foundry smart contracts.
+Build the contracts :: forge build
+Run the tests :: forge test
+Run the tests with full traces :: forge test -vvvv
+Create a new project :: forge init {{project_name}}
+Install a dependency :: forge install {{owner/repository}}
+Run a script :: forge script {{path/to/script.s.sol}}
+
+== cast | Talk to Ethereum from the command line.
+Show the balance of an address :: cast balance {{address}}
+Show the latest block number :: cast block-number
+
+== anvil | Local Ethereum node.
+Start a local chain :: anvil
+Start a local chain that copies a live one :: anvil --fork-url {{rpc_url}}
+
+== solana | Solana command-line tools.
+Show the balance of the wallet :: solana balance
+Ask for test SOL :: solana airdrop {{1}}
+Switch to devnet :: solana config set --url devnet
+Deploy a program :: solana program deploy {{path/to/program.so}}
+
+== solana-test-validator | Local Solana chain.
+Start a local chain :: solana-test-validator
+
+== anchor | Solana program framework.
+Create a new project :: anchor init {{project_name}}
+Build the program :: anchor build
+Run the tests :: anchor test
+Deploy the program :: anchor deploy
+
+== arduino-cli | Arduino from the command line.
+List the connected boards :: arduino-cli board list
+Compile a sketch :: arduino-cli compile --fqbn {{arduino:avr:uno}} {{path/to/sketch_directory}}
+Upload a sketch to a board :: arduino-cli upload --port {{COM3}} --fqbn {{arduino:avr:uno}} {{path/to/sketch_directory}}
+Install a library :: arduino-cli lib install "{{library_name}}"
+Install support for a board family :: arduino-cli core install {{arduino:avr}}
+Open the serial monitor :: arduino-cli monitor --port {{COM3}}
+
+== idf.py | Espressif's ESP-IDF.
+Build the firmware :: idf.py build
+Flash the board and open the serial monitor :: idf.py -p {{COM3}} flash monitor
+Choose the chip :: idf.py set-target {{esp32}}
+Change the configuration :: idf.py menuconfig
+
+== esptool | Flash ESP chips.
+Erase the flash :: esptool --port {{COM3}} erase_flash
+
+== west | Zephyr's build tool.
+Build an application for a board :: west build -b {{board_name}} {{path/to/app_directory}}
+Flash the board :: west flash
+Update the workspace :: west update
+
+== ros2 | Robot Operating System 2.
+List topics :: ros2 topic list
+Watch a topic :: ros2 topic echo {{/topic_name}}
+List nodes :: ros2 node list
+Run a node :: ros2 run {{package_name}} {{executable_name}}
+Start a launch file :: ros2 launch {{package_name}} {{launch_file.py}}
+Create a Python package :: ros2 pkg create --build-type ament_python {{package_name}}
+
+== colcon | Build ROS 2 workspaces.
+Build the workspace :: colcon build
+Build one package :: colcon build --packages-select {{package_name}}
+Run the tests :: colcon test
+
+== verilator | Verilog simulator.
+Lint a Verilog file :: verilator --lint-only {{path/to/file.v}}
+
+== iverilog | Verilog compiler.
+Compile a Verilog file :: iverilog -o {{output_name}} {{path/to/file.v}}
+
+== quarto | Scientific publishing.
+Render a document :: quarto render {{path/to/file.qmd}}
+Preview a document :: quarto preview {{path/to/file.qmd}}
+
+== lein | Build tool for Clojure.
+Run the program :: lein run
+Open a prompt :: lein repl
+Run the tests :: lein test
+Create a new app :: lein new app {{project_name}}
+
+== rebar3 | Build tool for Erlang.
+Create a new app :: rebar3 new app {{project_name}}
+Compile the project :: rebar3 compile
+Open a prompt with the project loaded :: rebar3 shell
+
+== opam | Package manager for OCaml.
+Install a package :: opam install {{package_name}}
+Update the package list :: opam update
+
+== dune | Build tool for OCaml.
+Build the project :: dune build
+Create a new project :: dune init project {{project_name}}
+Run the program :: dune exec {{program_name}}
+
+== nimble | Package manager for Nim.
+Install a package :: nimble install {{package_name}}
+
+== shards | Package manager for Crystal.
+Install the dependencies :: shards install
+
+== gleam | The Gleam language.
+Create a new project :: gleam new {{project_name}}
+Run the project :: gleam run
+Add a package :: gleam add {{package_name}}
+
+== zig | The Zig language.
+Build the project :: zig build
+Build and run the project :: zig build run
+Format the code :: zig fmt .
+
+== luarocks | Package manager for Lua.
+Install a package :: luarocks install {{package_name}}
+
+== Rscript | Run R from the command line.
+Install an R package :: Rscript -e "install.packages('{{package_name}}', repos='https://cloud.r-project.org')"
+Render an R Markdown file :: Rscript -e "rmarkdown::render('{{path/to/file.Rmd}}')"
+
+== julia | The Julia language.
+Install a Julia package :: julia -e "using Pkg; Pkg.add(\"{{package_name}}\")"
+
+== cpanm | Install Perl modules.
+Install a Perl module :: cpanm {{Module::Name}}
+
+== git | Version control.
+Stash the changes, new files included :: git stash push --include-untracked
+Apply the latest stash and drop it :: git stash pop
+Pick one commit from another branch :: git cherry-pick {{commit_hash}}
+Rebase onto another branch :: git rebase {{branch_name}}
+Continue after solving rebase conflicts :: git rebase --continue
+Give up on a merge :: git merge --abort
+Start looking for the commit that broke something :: git bisect start
+Show who changed each line of a file :: git blame {{path/to/file}}
+Add a submodule :: git submodule add {{https://example.com/repo.git}}
+Download the submodules :: git submodule update --init --recursive
+Create a worktree for a branch :: git worktree add {{path/to/directory}} {{branch_name}}
+Set the remote's address :: git remote set-url origin {{https://example.com/repo.git}}
+
+== sentry-cli | Sentry error tracking.
+Log in :: sentry-cli login
+Create a release :: sentry-cli releases new {{version_name}}
+
+== flyctl | Deploy to Fly.io.
+Deploy the app :: fly deploy
+Follow the logs :: fly logs
+Open a shell on the machine :: fly ssh console
+Set a secret :: fly secrets set {{NAME=value}}
+Create a new app :: fly launch
+
+== railway | Deploy to Railway.
+Deploy the project :: railway up
+Show the logs :: railway logs
+
+== doctl | DigitalOcean.
+List droplets :: doctl compute droplet list
+Log in :: doctl auth init
+
+== hcloud | Hetzner Cloud.
+List servers :: hcloud server list
+
+== eb | AWS Elastic Beanstalk.
+Deploy the app :: eb deploy
+Show the logs :: eb logs
+
+== bruno | API testing.
+Run a collection :: npx @usebruno/cli run
+
+== newman | Run Postman collections.
+Run a collection :: newman run {{path/to/collection.json}}
+
+== grpcurl | curl for gRPC.
+List the services of a server :: grpcurl -plaintext {{localhost:50051}} list
+
+== protoc | Protocol Buffers compiler.
+Generate Python code from a proto file :: protoc --python_out=. {{path/to/file.proto}}
+Generate Go code from a proto file :: protoc --go_out=. {{path/to/file.proto}}
+
+== nginx | Web server.
+Check the configuration :: nginx -t
+Reload the configuration :: nginx -s reload
+
+== caddy | Web server with automatic HTTPS.
+Serve this folder :: caddy file-server --listen :{{8080}}
+Forward traffic to another port :: caddy reverse-proxy --from :{{8080}} --to :{{3000}}
+
+== ngrok | Share a local server.
+Share a local port on the internet :: ngrok http {{3000}}
+
+== cloudflared | Cloudflare Tunnel.
+Share a local port on the internet :: cloudflared tunnel --url http://localhost:{{3000}}
+
+== journalctl | Read the systemd journal.
+Follow the logs as they arrive :: journalctl --follow
+Follow the logs of a service :: journalctl --follow --unit {{service_name}}
+Show the errors since the last boot :: journalctl --boot --priority err
+
+== bun | Fast JavaScript runtime and package manager.
+Run a script from package.json :: bun run {{script_name}}
+Install every dependency :: bun install
+Add a package :: bun add {{package_name}}
+Run the tests :: bun test
+
+== createdb | Create a PostgreSQL database.
+Create a database :: createdb {{database_name}}
+
+== dropdb | Delete a PostgreSQL database.
+Delete a database :: dropdb {{database_name}}
+
+== pg_restore | Restore a PostgreSQL backup.
+Restore a database from a backup file :: pg_restore --dbname {{database_name}} {{path/to/backup.dump}}
+
+== yt-dlp | Download videos.
+Download only the audio of a video :: yt-dlp --extract-audio "{{url}}"
+Download a video :: yt-dlp "{{url}}"
+Download a playlist :: yt-dlp --yes-playlist "{{url}}"
+
+== ffmpeg | Convert audio and video.
+Extract the audio of a video :: ffmpeg -i {{path/to/video.mp4}} -vn {{path/to/audio.mp3}}
+Convert a video to another format :: ffmpeg -i {{path/to/video.mov}} {{path/to/output.mp4}}
+Make a video smaller :: ffmpeg -i {{path/to/video.mp4}} -vcodec libx264 -crf 28 {{path/to/output.mp4}}
+Cut a piece out of a video :: ffmpeg -ss {{00:00:10}} -to {{00:00:20}} -i {{path/to/video.mp4}} -c copy {{path/to/output.mp4}}
+
+== magick | ImageMagick, edit images.
+Resize an image :: magick {{path/to/image.jpg}} -resize {{50}}% {{path/to/output.jpg}}
+Convert an image to another format :: magick {{path/to/image.png}} {{path/to/output.jpg}}
+Compress an image by lowering its quality :: magick {{path/to/image.jpg}} -quality {{75}} {{path/to/output.jpg}}
+Crop an image :: magick {{path/to/image.jpg}} -crop {{800x600+0+0}} {{path/to/output.jpg}}
+Rotate an image :: magick {{path/to/image.jpg}} -rotate {{90}} {{path/to/output.jpg}}
+
+== qpdf | Edit PDF files.
+Merge PDF files into one :: qpdf --empty --pages {{path/to/first.pdf}} {{path/to/second.pdf}} -- {{path/to/merged.pdf}}
+Take pages out of a PDF :: qpdf {{path/to/file.pdf}} --pages . {{1-5}} -- {{path/to/output.pdf}}
+
+== asciinema | Record the terminal.
+Record the terminal session to a file :: asciinema rec {{path/to/recording.cast}}
+
+== hey | HTTP load generator.
+Benchmark an HTTP endpoint with a number of requests :: hey -n {{200}} {{https://example.com}}
+
+== openssl | Certificates and encryption.
+Check the SSL certificate of a website :: openssl s_client -connect {{example.com}}:443 -servername {{example.com}}
+Show what is in a certificate file :: openssl x509 -in {{path/to/cert.pem}} -text -noout
+Create a self-signed certificate :: openssl req -x509 -newkey rsa:4096 -nodes -keyout {{path/to/key.pem}} -out {{path/to/cert.pem}} -days {{365}}
+
+== gitleaks | Find secrets in git repositories.
+Find secrets and passwords in a git repository :: gitleaks detect --source .
+
+== shellcheck | Lint shell scripts.
+Lint a shell script :: shellcheck {{path/to/script.sh}}
+
+== sqlfluff | Lint and format SQL.
+Format a SQL file :: sqlfluff fix --dialect {{ansi}} {{path/to/file.sql}}
+Lint a SQL file :: sqlfluff lint --dialect {{ansi}} {{path/to/file.sql}}
+
+== watchexec | Run a command when files change.
+Watch the files here and rerun a command when they change :: watchexec -- {{command}}
+
+== act | Run GitHub Actions locally.
+Run the GitHub Actions workflows locally :: act
+
+== npm | JavaScript package manager.
+Publish this package to npm :: npm publish
+
+== cargo | Rust's package manager.
+Publish this crate to crates.io :: cargo publish
+
+== twine | Publish Python packages.
+Publish a Python package to PyPI :: twine upload dist/*
+
+== python | The Python language.
+Build a Python package, wheel and source :: python -m build
+Profile a Python script :: python -m cProfile -s cumtime {{path/to/script.py}}
+
+== jupyter | Notebooks.
+Convert a notebook to a Python script :: jupyter nbconvert --to script {{path/to/notebook.ipynb}}
+Convert a notebook to HTML :: jupyter nbconvert --to html {{path/to/notebook.ipynb}}
+
+== aws | Amazon Web Services.
+Upload a file to an S3 bucket :: aws s3 cp {{path/to/file}} s3://{{bucket_name}}/
+Download a file from an S3 bucket :: aws s3 cp s3://{{bucket_name}}/{{file_name}} .
+List S3 buckets :: aws s3 ls
+Synchronize a folder to an S3 bucket :: aws s3 sync {{path/to/directory}} s3://{{bucket_name}}
+List EC2 instances :: aws ec2 describe-instances
+Follow the CloudWatch logs of a log group :: aws logs tail {{log_group_name}} --follow
+Log in with SSO :: aws sso login
+Show which account you are using :: aws sts get-caller-identity
+
+== gcloud | Google Cloud.
+Deploy to App Engine :: gcloud app deploy
+Deploy a service to Cloud Run from this folder :: gcloud run deploy {{service_name}} --source .
+Log in :: gcloud auth login
+Switch to another project :: gcloud config set project {{project_id}}
+
+== mysqldump | Back up MySQL databases.
+Back up a MySQL database to a file :: mysqldump -u {{username}} -p {{database_name}} --result-file={{path/to/backup.sql}}
+
+== docker run | Start containers.
+Run Postgres in Docker :: docker run --name postgres -e POSTGRES_PASSWORD={{password}} -p 5432:5432 -d postgres
+Run MySQL in Docker :: docker run --name mysql -e MYSQL_ROOT_PASSWORD={{password}} -p 3306:3306 -d mysql
+Run Redis in Docker :: docker run --name redis -p 6379:6379 -d redis
+Run MongoDB in Docker :: docker run --name mongo -p 27017:27017 -d mongo
+
+== ssh | Connect to other computers.
+Open an SSH tunnel from a local port to a remote one :: ssh -L {{8080}}:localhost:{{80}} {{username}}@{{remote_host}}
+
+== idf.py | Espressif's ESP-IDF.
+Flash an ESP32 board :: idf.py -p {{COM3}} flash
+
+== yt-dlp | Download videos.
+Download a YouTube video as MP3 :: yt-dlp --extract-audio --audio-format mp3 "{{url}}"
+
+== gh | GitHub from the command line.
+List the open issues :: gh issue list
+Close an issue :: gh issue close {{issue_number}}
+Create an issue :: gh issue create
+View an issue :: gh issue view {{issue_number}}
+List pull requests :: gh pr list
+Create a pull request :: gh pr create
+Check out a pull request :: gh pr checkout {{pr_number}}
+Merge a pull request :: gh pr merge {{pr_number}}
+Approve a pull request :: gh pr review {{pr_number}} --approve
+Fork this repository :: gh repo fork
+Clone a repository :: gh repo clone {{owner/repository}}
+Create a repository from this folder :: gh repo create --source .
+List the workflow runs :: gh run list
+Watch a workflow run :: gh run watch
+Create a release :: gh release create {{tag_name}}
+Open this repository in the browser :: gh repo view --web
+
+== glab | GitLab from the command line.
+Approve a merge request :: glab mr approve {{mr_number}}
+List issues :: glab issue list
+Create an issue :: glab issue create
+
+== redis-server | The Redis server.
+Start the Redis server :: redis-server
+
+== aws | Amazon Web Services.
+Invoke a Lambda function :: aws lambda invoke --function-name {{function_name}} {{path/to/response.json}}
+List Lambda functions :: aws lambda list-functions
+Connect to an EC2 instance :: aws ssm start-session --target {{instance_id}}
+Stop an EC2 instance :: aws ec2 stop-instances --instance-ids {{instance_id}}
+Start an EC2 instance :: aws ec2 start-instances --instance-ids {{instance_id}}
+Log Docker in to ECR :: aws ecr get-login-password --region {{us-east-1}}
+List the EKS clusters :: aws eks list-clusters
+Use an EKS cluster with kubectl :: aws eks update-kubeconfig --name {{cluster_name}}
+
+== kubectl | Control Kubernetes clusters.
+List secrets :: kubectl get secrets
+List ingresses :: kubectl get ingress
+List persistent volume claims :: kubectl get pvc
+List everything in the namespace :: kubectl get all
+Show CPU and memory use of pods :: kubectl top pods
+Create a secret :: kubectl create secret generic {{secret_name}} --from-literal={{key}}={{value}}
+
+== heroku | Deploy to Heroku.
+Deploy the app :: git push heroku main
+Follow the logs :: heroku logs --tail
+Run a command on the app :: heroku run {{command}}
+Set a config variable :: heroku config:set {{NAME=value}}
+
+== whois | Look up domain owners.
+Show who owns a domain :: whois {{example.com}}
+
+== nmap | Scan networks.
+Scan the network for devices :: nmap -sn {{192.168.1.0/24}}
+Scan the open ports of a host :: nmap {{host}}
+
+== pio | PlatformIO, for microcontrollers.
+Build the firmware :: pio run
+Upload the firmware to the board :: pio run --target upload
+Open the serial monitor :: pio device monitor
+Create a new project :: pio project init --board {{board_name}}
+
+== adb | Android Debug Bridge.
+Install an APK on the phone :: adb install {{path/to/app.apk}}
+Take a screenshot of the Android device :: adb exec-out screencap -p > {{path/to/screenshot.png}}
+Open a shell on the phone :: adb shell
+Follow the Android logs :: adb logcat
+Copy a file from the phone :: adb pull {{/sdcard/file_name}}
+Copy a file to the phone :: adb push {{path/to/file}} /sdcard/
+
+== tailwindcss | Utility-first CSS.
+Add Tailwind CSS to a Vite project :: npm install tailwindcss @tailwindcss/vite
+
+== tsc | TypeScript compiler.
+Check the TypeScript types without building :: npx tsc --noEmit
+
+== esbuild | Fast JavaScript bundler.
+Bundle and minify a JavaScript file :: npx esbuild {{path/to/file.js}} --bundle --minify --outfile={{path/to/output.js}}
+
+== ngrok | Share a local server.
+Expose localhost to the internet :: ngrok http {{8080}}
+
+== rclone | Copy files to cloud storage.
+Mount a remote folder :: rclone mount {{remote_name}}:{{path/to/directory}} {{path/to/mountpoint}}
+List the configured remotes :: rclone listremotes
+
+== phpunit | Test PHP code.
+Run the tests :: phpunit

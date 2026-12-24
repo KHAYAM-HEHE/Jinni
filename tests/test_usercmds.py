@@ -63,14 +63,15 @@ except UserCommandError:
     pass
 check(UserCommands(store.path).get("GO") is not None, "persisted + case-insensitive")
 
-# ---------------- through the real shell (runs PowerShell)
+# ---------------- through the real shell (PowerShell on Windows, bash elsewhere)
 from jinni.shell import Shell  # noqa: E402
 
-sh = Shell("ps", ai=False, dense=False)
+FL, PY = ("ps", "python") if os.name == "nt" else ("sh", "python3")
+sh = Shell(FL, ai=False, dense=False)
 out = io.StringIO()
 with redirect_stdout(out):
-    sh.internal(":def greet who greeting=hello = Write-Output '{greeting} {who}' && Write-Output 'done {who}'   # say hi")
-    sh.internal(":def fail2 = Write-Output one && cmd /c exit 3 && Write-Output never")
+    sh.internal(":def greet who greeting=hello = echo '{greeting} {who}' && echo 'done {who}'   # say hi")
+    sh.internal(f":def fail2 = echo one && {PY} -c 'exit(3)' && echo never")
     sh.internal(":mine")
 check("defined greet" in out.getvalue(), out.getvalue())
 check(sh.usercmds.get("greet") is not None, "greet stored")
@@ -80,11 +81,11 @@ check(sh.run_user("fail2") is False and sh.executor.last_code == 3, "stops at fa
 
 # :def from last N
 sh.ran.clear()
-sh.run_command("Write-Output alpha")
-sh.run_command("Write-Output beta")
+sh.run_command("echo alpha")
+sh.run_command("echo beta")
 with redirect_stdout(io.StringIO()):
     sh.internal(":def ab from last 2")
-check(sh.usercmds.get("ab") and sh.usercmds.get("ab").steps == ["Write-Output alpha", "Write-Output beta"],
+check(sh.usercmds.get("ab") and sh.usercmds.get("ab").steps == ["echo alpha", "echo beta"],
       f"from last: {sh.usercmds.get('ab')}")
 
 # typed call shows itself first in suggestions, with a preview comment
@@ -101,9 +102,9 @@ c = sh.suggest("start my server")
 check(c and c[0].command == "npm run dev", f"taught first {[x.command for x in c[:2]]}")
 
 # ---------------- per-folder memory
-a, b = tempfile.mkdtemp(), tempfile.mkdtemp()
-sh.memory.record("run it", "cargo run", "ps", "", a)
-sh.memory.record("run it", "python run.py", "ps", "", b)
+a, b = (os.path.realpath(tempfile.mkdtemp()) for _ in range(2))  # macOS: /var is a link to /private/var
+sh.memory.record("run it", "cargo run", FL, "", a)
+sh.memory.record("run it", "python run.py", FL, "", b)
 sh.retriever.refresh_memory()
 old = os.getcwd()
 os.chdir(a)
@@ -122,7 +123,7 @@ check(guess_entry_file("cat {{file}}", d) is None, "no guess for non-runner")
 os.chdir(d)
 c = sh.suggest("start python program")
 os.chdir(old)
-check(c and c[0].command == "python run.py", f"start python program -> {[x.command for x in c[:2]]}")
+check(c and c[0].command == f"{PY} run.py", f"start python program -> {[x.command for x in c[:2]]}")
 
 print("usercmds:", "all passed" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

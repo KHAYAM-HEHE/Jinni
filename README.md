@@ -13,14 +13,14 @@ C:\project> npm run dev                    <- press ->: one faded "ghost" on the
 C:\project> npm run dev                    <- press -> again: real, editable text. Enter runs it.
 ```
 
-There's no cloud and no API key, and nothing leaves your machine. Jinni combines retrieval over 389 hand-written recipes, MiniLM embeddings running in pure numpy, your own history and your project's files. An optional 0.5B code model adds one extra suggestion.
+There's no cloud and no API key, and nothing leaves your machine. Jinni combines over 600 hand-written recipes, a searchable library of about 31,000 documented commands for thousands of tools, small embeddings running in pure numpy, your own history and your project's files. An optional 0.5B code model adds one extra suggestion.
 
 ## Install
 
 **VS Code (easiest).** Download `jinni-terminal-<version>.vsix` from [Releases](https://github.com/KHAYAM-HEHE/Jinni/releases) and install it:
 
 ```
-code --install-extension jinni-terminal-0.5.0.vsix
+code --install-extension jinni-terminal-0.6.0.vsix
 ```
 
 or open the Extensions view, click **…**, then **Install from VSIX…**. Then pick **Jinni** in the terminal **+ ▾** menu (or press `Ctrl+Alt+K`). The first launch sets up its own private Python environment, which takes about a minute. You only need [Python 3.10+](https://www.python.org/downloads/) installed.
@@ -85,8 +85,26 @@ Say it the way you'd say it. Jinni finds the source file in the folder, names th
 | Python | "make an exe from app.py" / "run pytest" | `pyinstaller --onefile app.py` / `python -m pytest` |
 | Rust | "run main.rs" / "add rust crate serde" | `rustc main.rs; if ($?) { .\main.exe }` / `cargo add serde` |
 | TypeScript, C#, Kotlin, Ruby, PHP | "run index.ts", "new c# project called api", "run script.rb"… | `npx tsx index.ts`, `dotnet new console -n api`, `ruby script.rb`… |
+| Julia, R, Lua, Perl, Elixir, Erlang, Haskell, Scala, Clojure, Groovy, Swift, Zig, Nim, Dart, OCaml, F#, Crystal, D, V, Odin, Mojo, Racket, Lisp, Scheme, Prolog, Tcl, Raku, Fortran, Pascal, COBOL, Ada, CUDA, Solidity, Octave, assembly, LaTeX, Typst… | "run fib.jl", "compile and run sim.f90", "elixir repl" | `julia fib.jl`, `gfortran sim.f90 -o sim.exe; if ($?) { .\sim.exe }`, `iex.bat` |
 
 Build tools are covered too: CMake, make, Maven, Gradle, Cargo, `go mod`, npm/pnpm and dotnet. So are versions ("go version" gives `go version`, not `go --version`) and installing a toolchain ("install go" gives `winget install GoLang.Go`, or `apt` in bash).
+
+Starting something new works the same way: "new nextjs app called shop", "create a rails app named store", "new flutter app called todo" and about 40 more.
+
+## Every other tool
+
+When its own recipes don't cover a request, Jinni searches a library of about 31,000 documented commands on your computer and fits your file names, ports and names into the closest one:
+
+| You type | Jinni suggests |
+|---|---|
+| "terraform list workspaces" | `terraform workspace list` |
+| "extract audio from clip.mp4 with ffmpeg" | an `ffmpeg -i clip.mp4 …` command |
+| "create a postgres database called shop" | `createdb shop` |
+| "helm list releases" | `helm list` |
+
+These come from [tldr-pages](https://github.com/tldr-pages/tldr) (CC BY 4.0, see [THIRD_PARTY.md](THIRD_PARTY.md)) plus our own additions. They're checked for shell and system, but unlike the recipes they aren't run by our tests, so read the comment before you press Enter. They're marked `◦` in `jinni -q`. Tools you use often, and tools the current project uses, rank higher.
+
+**Your company's own tool, or something brand new?** `:learn TOOL` runs `TOOL --help` once, reads the commands and options out of it, and suggests them from then on. `:learn` lists what you added, `:unlearn TOOL` forgets it.
 
 **`:examples`** lists what you can say for each language. **`:examples go`** shows every Go phrase with the command it produces.
 
@@ -103,6 +121,12 @@ Jinni reads the current folder and turns it into ready-made commands. After a `c
 | `docker-compose.yml` services | "show logs of db" → `docker compose logs -f db` |
 | Makefile / justfile targets | "deploy" → `make deploy` |
 | Cargo, Go, .NET, Maven/Gradle, CMake, Flutter | "run it" → `cargo run`, `go run .`, `dotnet run`, `flutter run`… |
+| Rails, Laravel, Symfony, Phoenix, Angular, Expo, Nx, Turborepo, Prisma… | "migrate the database" → `php artisan migrate`, `bundle exec rails db:migrate`, `npx prisma migrate dev`… |
+| Terraform, Pulumi, CDK, Ansible, Helm, Kustomize, Vagrant, Cloudflare, Firebase, Fly.io… | "what would change" → `terraform plan`. "deploy it" → `kubectl apply -k .`, `fly deploy`… |
+| uv, Poetry, PDM, Pipenv, conda, tox, dbt, DVC, Alembic… | "install dependencies" → `uv sync`, `poetry install`… |
+| Elixir, Haskell, Scala, Zig, Swift, Clojure, OCaml, Nim, Gleam, Julia, R… projects | "run the tests" → `mix test`, `stack test`, `zig build test`… |
+| Bazel, Meson, Conan, PlatformIO, ESP-IDF, Godot, Foundry, Hugo, Nix… | "flash the board" → `pio run -t upload` |
+| Task files (Taskfile, mise, Rakefile, Deno tasks, Composer scripts) | "seed" → `task seed` |
 | Loose source files (`hello.cpp`, `main.go`, `Main.java`…) | press **→** on an empty line → compile-and-run for that language |
 | README code blocks | "seed the database" → the `pnpm run db:seed` line from the README |
 
@@ -145,7 +169,7 @@ Other behaviour:
 - **Missing slots appear as placeholders.** For example, `<file>` is highlighted and Jinni won't run the command until you fill it in (**tab** jumps to it).
 - **Builtins act on the shell itself.** These are `cd` (including `cd -`, `cd /d`, `Set-Location`), `set X=Y`, `$env:X = ...`, `export X=Y`, and venv `activate`/`deactivate`. They update Jinni's own state, just like a real shell.
 
-Suggestion sources, as listed by `jinni -q`: `•` a knowledge-base recipe, `★` something you ran before, `◆` this folder's project, `↻` your habits, `✚` a typo fix, `⚙` one of your own commands, `›` your own command line as typed, and `✦` the local language model.
+Suggestion sources, as listed by `jinni -q`: `•` one of Jinni's own recipes, `◦` an example from the library, `★` something you ran before, `◆` this folder's project, `↻` your habits, `✚` a typo fix, `⚙` one of your own commands, `›` your own command line as typed, and `✦` the local language model.
 
 **Ranking:** besides embedding similarity, each recipe is scored on *coverage*. Every meaningful word you type must either be explained by the recipe or be consumed as a slot value; otherwise the recipe loses points. This is why "docker version" no longer turns into `docker build -t version`.
 
@@ -155,12 +179,15 @@ Suggestion sources, as listed by `jinni -q`: `•` a knowledge-base recipe, `★
 request ──► slot extractor ──► hybrid retriever ──► slot filler + ranker ──► ghost suggestions
              (paths, files,     TF-IDF word+char      (fills {{slots}} per       ▲
               exts, sizes,      + MiniLM dense         shell flavor, scores      │ async, appended
-              durations, ports, over ~230 recipes      evidence, danger,         │ when ready
-              hosts, quotes…)   + personal memory      context)                  │
+              durations, ports, over 600 recipes       evidence, danger,         │ when ready
+              hosts, quotes…)   + 31k library          context)                  │
+                                + personal memory                                │
                                         └──── top recipes as few-shot ──► local LLM (Qwen2.5-Coder 0.5B)
 ```
 
-- **`jinni/kb.py`** is the knowledge base: about 230 recipes. Each recipe has intents, a comment template and templates for `cmd`, `ps` and `sh` with typed `{{slots}}`. The slot type comes from the slot name (`file`, `path`, `ext`, `size`, `days`, `port`, `host`, `pattern`…). A recipe can also set per-entry defaults and regexes. If a recipe has no `cmd` template, its PowerShell one is wrapped automatically.
+- **`jinni/kb.py`** is the knowledge base: over 600 recipes. Each recipe has intents, a comment template and templates for `cmd`, `ps` and `sh` with typed `{{slots}}`. The slot type comes from the slot name (`file`, `path`, `ext`, `size`, `days`, `port`, `host`, `pattern`…). A recipe can also set per-entry defaults and regexes. If a recipe has no `cmd` template, its PowerShell one is wrapped automatically.
+- **`jinni/stacks.py`** holds the languages, installers, project starters and project types as plain tables. Adding support for another one is a single row.
+- **`jinni/library.py`** searches the bundled examples (vectors reduced to 128 dimensions and stored as bytes, about 6 MB in all), filters them by shell and system, and fits your values in. **`jinni/learn.py`** adds tools from their `--help`.
 - **`jinni/slots.py`** handles slot extraction and filling. It pulls typed values from the request: `"larger than 1.5gb"` becomes a size, `"last 3 days"` becomes days, `the src folder` becomes a path, `python files` becomes `py`, and `port 8080`, `google.com`, quoted text and existing filenames are all recognized. It then renders each value for the active shell (WSL `/mnt/c/...` paths, `%USERPROFILE%`, `-size +100M`, `100MB`, quoting).
 - **`jinni/retriever.py`** does hybrid retrieval. TF-IDF uses synonym-normalized word n-grams plus char n-grams. **all-MiniLM-L6-v2** embeddings run in **pure numpy** (`jinni/minilm.py`, no torch import), so the model loads in about 2 s and embeds a query in about 15 ms. The personal **memory** stores every request→command pair you actually ran, and later retrieval ranks those first.
 - **`jinni/llm.py`** is an optional generator. **Qwen2.5-Coder-0.5B-Instruct** runs in a separate worker process (transformers), so its slow imports never stutter the prompt. The top retrieved recipes become its few-shot context. Its output is checked against the real list of installed cmdlets and executables before it is shown as a `✦` suggestion. An Ollama backend is also supported.
@@ -180,7 +207,7 @@ python -m jinni -q "find files larger than 100mb"   :: one-shot: print suggestio
 python -m jinni doctor         :: check that everything works
 ```
 
-Inside the shell: `:help`, `:shell cmd|ps|bash`, `:ai on|off`, `:status`, `:doctor`, `:memory`, `:forget`, `exit`.
+Inside the shell: `:help`, `:shell cmd|ps|bash`, `:learn TOOL`, `:ai on|off`, `:status`, `:doctor`, `:memory`, `:forget`, `exit`.
 
 **Use it as your default terminal.** In Windows Terminal, open Settings → Add a new profile, and set the command line to:
 ```
@@ -218,6 +245,8 @@ python tests/test_memory.py         # personal memory ranks your past choices fi
 python tests/test_usercmds.py       # your own commands (:def combos), :teach, per-folder memory
 python tests/test_context.py        # project awareness, typo fixes, next-command prediction, memory analogy
 python tests/test_languages.py      # 69 requests across C/C++, Go, Java, Python, Rust, TS, C#, Ruby, PHP
+python tests/test_stacks.py         # about 170 requests across 60+ stacks: languages, new projects, project folders, library
+python tests/test_library.py ps cmd sh learn  # hostile values against every library example; :learn
 python tests/test_languages_run.py  # writes hello-worlds, asks Jinni, runs the answer (skips missing toolchains)
 python tests/test_recipes_run.py    # actually executes every read-only recipe in cmd, PowerShell and bash
 python tests/test_write_recipes_run.py  # runs the recipes that change files and checks the result; builds hello-worlds
@@ -238,5 +267,7 @@ E("ports_udp", ["list udp ports", "show open udp endpoints"],
   "List UDP endpoints",
   cmd="netstat -an -p udp", ps="Get-NetUDPEndpoint", sh="ss -ulnp")
 ```
+For a language, framework or project type, add a row in `jinni/stacks.py` instead. For an example command of any other tool, add a line to `tools/library_extras.txt` and run `tools/build_library.py`.
+
 Then run `python tools/build_index.py` to refresh the shipped embeddings. This step is optional; without it, Jinni recomputes and caches the embeddings on the next start.
 

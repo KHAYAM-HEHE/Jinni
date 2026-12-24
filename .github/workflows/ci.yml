@@ -22,28 +22,46 @@ jobs:
       - name: Install
         run: pip install -e .
       - name: UI state machine
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_ui_flow.py
       - name: Memory
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_memory.py
       - name: Your own commands
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_usercmds.py
       - name: Project awareness, fixes, habits
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_context.py
       - name: Languages (suggestions)
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_languages.py
+      - name: Every stack (languages, projects, library)
+        if: ${{ !cancelled() }}   # one run shows every failure
+        run: python tests/test_stacks.py
+      - name: Command library, hostile values
+        if: ${{ !cancelled() }}   # one run shows every failure
+        run: python tests/test_library.py ps cmd learn
       - name: Languages (compile and run for real)
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_languages_run.py
       - name: Messy requests (typos, filler, chatter, nonsense)
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_understand.py
       - name: Hostile names can't run code
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_quoting.py ps cmd
       - name: Danger rules, secrets, damaged files, crashes
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_reliability.py
       - name: Recipes that change files, run for real
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_write_recipes_run.py ps cmd
       - name: Retrieval quality
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/eval_retrieval.py --dense
       - name: Linux / macOS variants of the bash recipes
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_platforms.py
 
   # real Linux and macOS: the bash recipes and the compilers are run for real there
@@ -63,25 +81,40 @@ jobs:
       - name: Install
         run: pip install -e .
       - name: Starts and answers
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: |
           jinni --version
           jinni -s bash -q "compile and run my c++ program"
           jinni -s bash -q "show the biggest files"
       - name: UI state machine
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_ui_flow.py
       - name: Your own commands
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_usercmds.py
       - name: Hostile names can't run code
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_quoting.py sh
       - name: Danger rules, secrets, damaged files, crashes
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_reliability.py
+      - name: Every stack (languages, projects, library)
+        if: ${{ !cancelled() }}   # one run shows every failure
+        run: python tests/test_stacks.py
+      - name: Command library, hostile values
+        if: ${{ !cancelled() }}   # one run shows every failure
+        run: python tests/test_library.py sh learn
       - name: Platform variants
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_platforms.py
       - name: Read-only bash recipes, executed for real
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_recipes_run.py sh
       - name: Languages, compiled and run for real in bash
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_languages_run.py sh
       - name: Recipes that change files (+ hello-world starters), run for real in bash
+        if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_write_recipes_run.py sh
 
   package:

@@ -17,13 +17,14 @@ import re
 import threading
 from dataclasses import dataclass, field
 
+from . import stacks
 from .quoting import has_hidden, printable, quote
 from .store import log
 
 MARKERS = ("package.json", "pyproject.toml", "requirements.txt", "setup.py", "manage.py", "Dockerfile",
            "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "Makefile", "makefile",
            "justfile", "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "pubspec.yaml",
-           "README.md", "readme.md", "README.rst", "Pipfile", "environment.yml")
+           "README.md", "readme.md", "README.rst", "CMakeLists.txt", "tests", "node_modules") + stacks.MARKER_FILES
 
 SCRIPT_HINTS = {
     "dev": "start the dev server, run the app locally, start development mode, run it",
@@ -114,7 +115,7 @@ def _node(root: str, p: Project):
             pm = name
     scripts = pkg.get("scripts") or {}
     deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
-    fw = next((f for f in ("next", "vite", "react-scripts", "@angular/core", "nuxt", "svelte", "express", "electron",
+    fw = next((f for f in ("next", "expo", "react-native", "vite", "react-scripts", "@angular/core", "nuxt", "svelte", "express", "electron",
                            "@nestjs/core", "astro", "remix") if f in deps), None)
     p.kinds.append("node")
     p.pm = pm
@@ -134,6 +135,11 @@ def _node(root: str, p: Project):
     else:
         p.cmds.append(ProjCmd({"*": f"{pm} install"}, f"Install/refresh dependencies with {pm}",
                               ["install dependencies", "install packages", f"{pm} install"], "node"))
+    if "expo" in deps:
+        p.cmds.append(ProjCmd({"*": "npx expo start"}, "Start the Expo app", ["run it", "start the app", "run the app on my phone", "start the dev server"], "node"))
+    elif "react-native" in deps:
+        for os_ in ("android", "ios"):
+            p.cmds.append(ProjCmd({"*": f"npx react-native run-{os_}"}, f"Build and run the {os_} app", [f"run on {os_}", f"run the {os_} app"], "node"))
     main = pkg.get("main")
     if main and not scripts.get("start") and os.path.isfile(os.path.join(root, main)):
         p.cmds.append(ProjCmd(_all("node", main), f"Run the package entry point {main}",
@@ -311,22 +317,35 @@ def _others(root: str, p: Project, names: list[str]):
                   ("dotnet restore", "Restore NuGet packages", "install dependencies, restore packages")]
     if "pom.xml" in has:
         p.kinds.append("maven"); p.facts.append("maven project")
-        table += [("mvn package", "Build the jar", "build the project, compile, package"),
-                  ("mvn test", "Run the tests", "run the tests, test the project"),
-                  ("mvn spring-boot:run", "Run the Spring Boot app", "run it, start the app, start the server")]
+        pom = _read(os.path.join(root, "pom.xml"))
+        mvn = {"ps": ".\\mvnw", "cmd": "mvnw", "sh": "./mvnw"} if has & {"mvnw", "mvnw.cmd"} else {"*": "mvn"}
+        todo = [("package", "Build the jar", "build the project, compile, package"), ("test", "Run the tests", "run the tests, test the project")]
+        todo.append(("quarkus:dev", "Run the Quarkus app with live reload", "run it, start the app, start the server") if "quarkus" in pom else
+                    ("spring-boot:run", "Run the Spring Boot app", "run it, start the app, start the server"))
+        for sub, cmt, txt in todo:
+            p.cmds.append(ProjCmd({f: f"{exe} {sub}" for f, exe in mvn.items()}, cmt, txt.split(", ") + [f"mvn {sub}"], "maven"))
     if gw or "build.gradle" in has or "build.gradle.kts" in has:
         p.kinds.append("gradle"); p.facts.append("gradle project")
         g = gw or {"*": "gradle"}
         for sub, cmt, txt in (("build", "Build with Gradle", "build the project, compile"),
                               ("run", "Run the application", "run it, start the app"),
-                              ("test", "Run the tests", "run the tests, test the project")):
+                              ("test", "Run the tests", "run the tests, test the project")) + ((
+                              ("assembleDebug", "Build a debug APK", "build the apk, build the android app"),
+                              ("installDebug", "Install the app on the connected device", "install on my phone, run it on the device, run it"))
+                              if "com.android.application" in "".join(_read(os.path.join(root, *f.split("/"))) for f in (
+                                  "build.gradle", "build.gradle.kts", "app/build.gradle", "app/build.gradle.kts")) else ()):
             p.cmds.append(ProjCmd({f: f"{exe} {sub}" for f, exe in g.items()}, cmt, txt.split(", "), "gradle"))
     if "CMakeLists.txt" in has:
         p.kinds.append("cpp"); p.facts.append("CMake project")
         table += [("cmake -S . -B build", "Configure the CMake build into ./build", "configure the project, cmake configure"),
                   ("cmake --build build", "Build the CMake project", "build the project, compile"),
                   ("ctest --test-dir build", "Run the CMake tests", "run the tests, test the project")]
-    if "pubspec.yaml" in has:
+    if "pubspec.yaml" in has and not re.search(r"^\s+flutter:|^flutter:", _read(os.path.join(root, "pubspec.yaml")), re.M):
+        p.kinds.append("dart"); p.facts.append("Dart package")
+        table += [("dart run", "Run the package", "run it, start the program, run the app"),
+                  ("dart pub get", "Fetch packages", "install dependencies, get packages"),
+                  ("dart test", "Run the tests", "run the tests, test the project")]
+    elif "pubspec.yaml" in has:
         p.kinds.append("flutter"); p.facts.append("flutter/dart project")
         table += [("flutter run", "Run the Flutter app on a device", "run it, start the app, launch the app"),
                   ("flutter pub get", "Fetch packages", "install dependencies, get packages"),
@@ -347,6 +366,39 @@ LOOSE_SOURCES = [((".cpp", ".cc", ".cxx"), "cpp", "C++"), ((".c",), "c", "C"), (
                  ((".java",), "java", "Java"), ((".rs",), "rust", "Rust"), ((".kt",), "kotlin", "Kotlin"),
                  ((".rb",), "ruby", "Ruby"), ((".php",), "php", "PHP"), ((".cs",), "dotnet", "C#"),
                  ((".ts",), "typescript", "TypeScript")]
+
+
+LOOSE_SOURCES += [(g.exts, g.id, g.words.split()[0].capitalize()) for g in stacks.LANGS if g.loose and (g.run or g.binary)]
+
+
+def _stacks(root: str, p: Project, names: list[str]):
+    """Every other kind of project: one row each in stacks.PROJECTS, plus the tasks named in task files."""
+    folder = re.sub(r"[^a-z0-9-]+", "-", os.path.basename(root).lower()).strip("-") or "app"
+    for kind, label, marks, table in stacks.PROJECTS:
+        hit = stacks.matches(root, names, marks)
+        if not hit or kind == "rlang" and hit == "DESCRIPTION" and "Package:" not in _read(os.path.join(root, hit), 2000):
+            continue
+        if kind == "elixir" and "phoenix" in _read(os.path.join(root, hit)):
+            label = "Phoenix"
+            table = table + [("mix phx.server", "Start the Phoenix server", stacks.SERVE), ("mix ecto.migrate", "Run the database migrations", "migrate the database, run migrations"),
+                             ("mix ecto.create", "Create the database", "create the database"), ("mix phx.routes", "List the routes", "show routes, list urls")]
+        if kind not in p.kinds:
+            p.kinds.append(kind)
+        p.facts.append(label)
+        for i, (cmd, comment, texts) in enumerate(table):
+            cmds = cmd if isinstance(cmd, dict) else {"*": cmd}
+            if any("{file}" in c or "{folder}" in c for c in cmds.values()):
+                cmds = {f: c.replace("{folder}", folder).replace("{file}", quote(hit, f, path=True)) for f in ("ps", "cmd", "sh") for c in cmds.values()}
+            said = [t.strip() for t in texts.split(",")]
+            p.cmds.append(ProjCmd(cmds, comment, said + [next(iter(cmds.values())), f"{label} {said[0]}"], kind, boost=0.04))
+    for fname in stacks.TASKFILES:
+        if fname in names:
+            found = stacks.tasks(fname, _read(os.path.join(root, fname)))
+            if found:
+                p.facts.append(f"{fname}: {', '.join(t for _, t, _ in found[:4])}")
+            for cmd, name, body in found:
+                p.cmds.append(ProjCmd({"*": cmd}, f"{fname} task \"{name}\"" + (f": {body[:70]}" if body else ""),
+                                      [f"run {_words(name)}", _words(name), cmd, SCRIPT_HINTS.get(re.split(r"[:.-]", name)[0], ""), body], "task", boost=0.1))
 
 
 def _readme(root: str, p: Project, names: list[str]):
@@ -380,7 +432,7 @@ def _readme(root: str, p: Project, names: list[str]):
                 return
 
 
-DETECTORS = (_node, _python, _docker, _make, _others, _readme)
+DETECTORS = (_node, _python, _docker, _make, _others, _stacks, _readme)
 
 
 def scan(root: str) -> Project:

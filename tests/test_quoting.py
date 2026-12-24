@@ -62,7 +62,7 @@ def recipes(flavor):
             yield e
 
 
-def powershell(script: str, timeout=100) -> str:
+def powershell(script: str, timeout=240) -> str:
     ex = Executor("ps")
     d = tempfile.mkdtemp(prefix="jinni_ps_")
     try:

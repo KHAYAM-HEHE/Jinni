@@ -39,7 +39,7 @@ for pm in ("apt", "dnf", "pacman", "zypper"):
     for eid, t in lin.items():
         if t is None:
             continue
-        check(not WINDOWS_ONLY.search(t), f"linux/{pm} {eid}: Windows-only -> {t}")
+        check(eid == "install_pwsh" or not WINDOWS_ONLY.search(t), f"linux/{pm} {eid}: Windows-only -> {t}")
         if pm != "apt":
             check(not re.search(r"\bapt\b", t), f"linux/{pm} {eid}: still apt -> {t}")
 check(render_all("linux", "dnf")["install_gcc"] == "sudo dnf install -y gcc gcc-c++ gdb make", "dnf toolchain names")
@@ -51,7 +51,7 @@ mac = render_all("mac")
 for eid, t in mac.items():
     if t is None:
         continue
-    check(not WINDOWS_ONLY.search(t), f"mac {eid}: Windows-only -> {t}")
+    check(eid == "install_pwsh" or not WINDOWS_ONLY.search(t), f"mac {eid}: Windows-only -> {t}")
     check(not LINUX_ONLY.search(t), f"mac {eid}: Linux-only -> {t}")
     check(not GNU_ONLY.search(t), f"mac {eid}: GNU-only flag -> {t}")
 check(mac["install_go"] == "brew install go" and mac["open_file"] == "open {{file}}", "mac uses brew / open")

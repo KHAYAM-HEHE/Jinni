@@ -12,12 +12,14 @@ import threading
 from . import __version__, store
 from .danger import DANGER_RE, is_dangerous
 from .engine import Candidate, Engine
-from .executor import IS_WIN, Executor
+from .executor import IS_WIN, Executor, which
 from .llm import Generator
 from .retriever import Memory, Retriever
 from .store import log
 from .context import ProjectContext
+from .slots import GENERIC, STOPWORDS
 from .habits import Sequences, suggest_fix
+from .library import Library
 from .usercmds import MissingArgs, UserCommandError, UserCommands, parse_definition
 
 FLAVOR_ALIASES = {"cmd": "cmd", "bat": "cmd", "ps": "ps", "pwsh": "ps", "powershell": "ps",
@@ -54,6 +56,7 @@ Jinni - say what you want, get a real command.
   :def NAME from last 3     make a combo out of the last 3 commands you ran
   :mine                     list your commands          :undef NAME   delete one
   :examples [LANG]          what you can say for python, c++, go, java, rust, c#, ...
+  :learn TOOL               read a tool's --help and suggest its commands from now on
   :teach PHRASE = COMMAND   "start my server = npm run dev" - suggested first from now on
 
   :ps  :cmd  :bash          switch shell (also :shell cmd|ps|bash)
@@ -158,7 +161,8 @@ class Shell:
         self.ran: list[tuple[str, str]] = []   # (command line, flavor) actually executed, newest last
         self.executor = Executor(self.flavor)
         self.context = ProjectContext(self.retriever)
-        self.engine = Engine(self.retriever, self.context, self.executor.available)
+        self.library = Library(self.retriever, os.path.join(self.home, "learned.json"))
+        self.engine = Engine(self.retriever, self.context, self.executor.available, self.library)
         self.seq = Sequences(os.path.join(self.home, "sequences.json"))
         self.last_cmd: str | None = None
         self.pending_ghost: list[Candidate] | None = None
@@ -172,6 +176,8 @@ class Shell:
         if IS_WIN:
             threading.Thread(target=self.executor.load_ps_commands, args=(os.path.join(self.home, "ps_commands.txt"),),
                              daemon=True, name="jinni-pscmds").start()
+
+        threading.Thread(target=self.library.load, daemon=True, name="jinni-library").start()
 
         def chain():
             if self.config.get("dense", True):
@@ -202,8 +208,48 @@ class Shell:
         return small_talk(query)
 
     def no_match_hint(self, query: str) -> str:
-        return self.small_talk(query) or \
+        talk = self.small_talk(query)
+        tool = None if talk else self.unknown_tool(query)
+        if tool:
+            return f"I don't know {tool} yet - `:learn {tool}` reads its --help so I can suggest its commands"
+        return talk or \
             "not sure what you mean - try other words, :examples for ideas, or :teach PHRASE = COMMAND"
+
+    def unknown_tool(self, text: str) -> str | None:
+        """An installed program you mention that Jinni has no examples for."""
+        for w in re.findall(r"[A-Za-z][\w.+-]+", text)[:3]:
+            low = w.lower()
+            if low not in STOPWORDS and low not in GENERIC and low not in NEVER_AS_TYPED and not self.library.knows(low) \
+                    and low not in self.executor.builtin_names() and which(w):
+                return w
+        return None
+
+    def learn(self, tool: str):
+        """:learn TOOL - read a tool's own --help and suggest its commands from now on."""
+        from .learn import LearnError, learn
+        if not tool:
+            for p in self.library.learned:
+                print(f"  {p[0]:<16} {len(p[3])} commands   {p[2]}")
+            print(("" if self.library.learned else "nothing yet.  ") + "usage: :learn TOOL   (:unlearn TOOL forgets it again)")
+            return
+        name = os.path.basename(tool).lower().removesuffix(".exe")
+        path = which(tool)
+        if not re.fullmatch(r"[\w][\w.+-]*", name) or name in NEVER_AS_TYPED:
+            print(f"jinni: I'd rather not run {tool}")
+        elif not path:
+            print(f"jinni: {tool} isn't installed (or not on your PATH)")
+        else:
+            print(f"reading `{name} --help` ...")
+            try:
+                page = learn(name, path)
+                self.library.add_learned(page)
+            except (LearnError, OSError) as ex:
+                print(f"jinni: couldn't learn {name}: {ex}")
+                return
+            print(f"learned {len(page[3])} {name} commands, for example:")
+            for desc, cmd in page[3][:4]:
+                shown = re.sub(r"{{(.+?)}}", r"<\1>", cmd)
+                print(f"  {shown:<34} \x1b[38;5;242m# {desc[:80]}\x1b[0m")
 
     def suggest(self, query: str) -> list[Candidate]:
         k = self.config.get("max_suggestions", 6)
@@ -244,6 +290,8 @@ class Shell:
         first = toks[0]
         if not re.fullmatch(r"[\w.+-]+", first) or first.lower() in STOPWORDS or not self.executor.available(first):
             return None
+        if first.lower() == "install" and "-" not in text:
+            return None  # "install express" is a request, not the Unix program of that name
         if first.lower().removesuffix(".exe") in NEVER_AS_TYPED or DANGER_RE.search(text):
             return None  # "format c drive" is never run just because format.exe exists
         if self.flavor != "sh" and first.lower() in self.engine_unix_heads():
@@ -252,7 +300,11 @@ class Shell:
         if sum(t in STOPWORDS for t in rest) > len(rest) // 2 or set(rest) & PROSE_WORDS:
             return None  # "python version please", "rebase on main": a request, not a command line
         best = cands[0].score if cands else 0.0
-        return Candidate(text.strip(), "exactly as you typed it", "typed", max(0.5, best - 0.05), "",
+        about = self.library.describe(text) or "exactly as you typed it" + (
+            f"  (:learn {first} teaches me this tool)" if self.unknown_tool(first) else "")
+        if cands and cands[0].source == "lib" and cands[0].command.startswith(text.strip() + " "):
+            best += 0.06    # what you typed is complete; the library only knows longer forms of it
+        return Candidate(text.strip(), about, "typed", max(0.5, best - 0.05), "",
                          is_dangerous(text, os.getcwd()), [])
 
     @staticmethod
@@ -433,6 +485,11 @@ class Shell:
                 self.retriever.refresh_memory()
                 print(f"learned: {phrase!r} -> {command}")
                 self._warn_secret(rest)
+        elif cmd == "learn":
+            self.learn(rest)
+        elif cmd == "unlearn":
+            ok = bool(rest) and self.library.forget_learned(rest.split()[0])
+            print(f"forgot {rest.split()[0]}" if ok else "usage: :unlearn TOOL   (:learn lists the ones you added)")
         elif cmd in ("shell", "flavor", "mode"):
             if arg in FLAVOR_ALIASES:
                 self.flavor = FLAVOR_ALIASES[arg]
@@ -462,6 +519,8 @@ class Shell:
             print(f"  generator: {self.generator.backend} {self.generator.model_id if self.generator.backend == 'transformers' else self.generator.ollama_model}"
                   f" status={self.generator.status}" + (f" ({self.generator.error})" if self.generator.error else ""))
             print(f"  memory: {len(self.memory.items)} learned commands")
+            print(f"  library: {len(self.library.ex)} examples for {len(self.library.by_head)} tools, {len(self.library.learned)} learned with :learn"
+                  if self.library.load() else "  library: not available")
             print(f"  bash: {self.executor.bash_exe} ({self.executor.bash_style})   powershell: {self.executor.ps_exe}")
         elif cmd == "doctor":
             from .doctor import run
@@ -717,7 +776,7 @@ def main(argv=None):
         if not found:
             print("# " + sh.no_match_hint(args.suggest))
         for c in found:
-            g = {"kb": "•", "memory": "★", "ai": "✦", "user": "⚙", "project": "◆", "habit": "↻", "fix": "✚", "typed": "›"}.get(c.source, "•")
+            g = {"kb": "•", "lib": "◦", "memory": "★", "ai": "✦", "user": "⚙", "project": "◆", "habit": "↻", "fix": "✚", "typed": "›"}.get(c.source, "•")
             print(f"{g} {c.command}\n    # {c.comment}{'  ⚠' if c.danger else ''}   ({c.score:.2f})")
         if args.ai and not args.no_ai and not sh.small_talk(args.suggest):
             if IS_WIN:
