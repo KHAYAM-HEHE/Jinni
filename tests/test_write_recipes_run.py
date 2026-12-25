@@ -90,7 +90,7 @@ HELLO = [
     ("hello_js", "hello.js", "node hello.js", "node"),
     ("hello_go", "main.go", "go run main.go", "go"),
     ("hello_java", "Main.java", "java Main.java", "java"),
-    ("hello_rust", "main.rs", "rustc main.rs -o hello_rs && ./hello_rs", "rustc"),
+    ("hello_rust", "main.rs", "rustc main.rs -o hello_rs.exe && ./hello_rs.exe", "rustc"),
 ]
 
 

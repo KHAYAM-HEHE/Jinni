@@ -113,7 +113,7 @@ def fits(cmd: str, where: str, tool: str, flavor: str, platform: str) -> bool:
     from .executor import CMD_BUILTINS
     if cmd[0] in "<!" or cmd == "{{command}}":
         return False      # key presses and history tricks, not commands
-    if re.search(r"[$<>]\([^)]*\{\{|`[^`]*\{\{", cmd) or tool in ("compgen", "eval") \
+    if re.search(r"[$<>]\([^)]*\{\{|`[^`]*\{\{", cmd) or tool in ("compgen", "eval", "coproc") \
             or re.search(r"^(?:\[\[|for |while |until |case |select |function |(?:create|alter) table|desc |#!|Example|\{ |\{\{\w+\}\} \|)|<Ctrl|<<-?\s*[\w\'\"{]|\(\)\s*\{", cmd):
         return False      # a blank inside $( ... ) is code, whatever is put in it
     if flavor == "sh":

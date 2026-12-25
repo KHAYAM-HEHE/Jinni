@@ -64,7 +64,7 @@ def render(screen, caption):
     d.rectangle([0, 0, W, BAR], fill=(30, 26, 50))
     for i, c in enumerate([(255, 95, 86), (255, 189, 46), (39, 201, 63)]):
         d.ellipse([16 + i * 22, 11, 28 + i * 22, 23], fill=c)
-    title = "Jinni — a terminal you talk to"
+    title = "Jinni: a terminal you talk to"
     d.text(((W - FB.getlength(title)) / 2, 8), title, font=FB, fill=(200, 196, 225))
     y0 = BAR + PAD
     for y in range(ROWS):
@@ -182,6 +182,14 @@ def main():
     key(RIGHT, 2600)
     key(CTRL_C, 400)
 
+    caption = "31,000+ commands, dozens of languages and tools"
+    type_("new nextjs app called shop", 40)
+    key(RIGHT, 2000)
+    key(CTRL_C, 300)
+    type_("create kubernetes namespace staging", 40)
+    key(RIGHT, 2200)
+    key(CTRL_C, 400)
+
     caption = "↑ ↓ swap in the next suggestion"
     type_("check git version")
     key(RIGHT, 1300)
@@ -202,12 +210,12 @@ def main():
     proc.write(ENTER)
     time.sleep(1.2)
     snap(900)
-    type_("hi linkedin")
+    type_("hi world")
     proc.write(ENTER)
-    wait_for("bye-linkedin", 15)
+    wait_for("bye-world", 15)
     time.sleep(0.6)
     snap(2200)
-    caption = "100% local · learns your habits · github.com/KHAYAM-HEHE/Jinni"
+    caption = "100% local · learns your habits · find Jinni in the VS Code Marketplace"
     snap(3200)
 
     proc.write("exit\r")

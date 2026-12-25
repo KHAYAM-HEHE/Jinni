@@ -232,7 +232,7 @@ def test_units():
         e = by_id(eid)
         return render(e, fl, Filled({s: v.get(s, e.slot_info(s)[1]) for s in e.slots(fl)}, set(), [], set()))[0]
     ok('"my prog.exe"' in cmd("cpp_compile", "ps", file="my prog.cpp"), cmd("cpp_compile", "ps", file="my prog.cpp"))
-    ok(cmd("replace_text", "sh", old="a/b.c", new="x&y", file="f").startswith("sed -i 's/a\\/b\\.c/x\\&y/g'"),
+    ok(cmd("replace_text", "sh", old="a/b.c", new="x&y", file="f").replace("-i ''", "-i").startswith("sed -i 's/a\\/b\\.c/x\\&y/g'"),  # macOS: -i ''
        cmd("replace_text", "sh", old="a/b.c", new="x&y", file="f"))
     ok("'a\\.b', '$$5'" in cmd("replace_text", "ps", old="a.b", new="$5", file="f"), cmd("replace_text", "ps", old="a.b", new="$5", file="f"))
     ok("<pid>" in cmd("kill_pid", "sh", pid="abc"), "a process id that isn't a number stays a blank to fill in")

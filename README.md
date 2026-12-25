@@ -271,3 +271,6 @@ For a language, framework or project type, add a row in `jinni/stacks.py` instea
 
 Then run `python tools/build_index.py` to refresh the shipped embeddings. This step is optional; without it, Jinni recomputes and caches the embeddings on the next start.
 
+## Credits
+
+Created by [Muhammad Ammar Hussain](https://www.linkedin.com/in/muhammad-ammar-hussain-0a20bb326).

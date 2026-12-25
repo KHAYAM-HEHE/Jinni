@@ -1,9 +1,10 @@
 {
   "name": "jinni-terminal",
-  "displayName": "Jinni — a terminal you talk to",
-  "description": "Type what you want in plain English, get a faded ghost command, press → to make it real. Learns your habits, reads your project, runs 100% locally.",
-  "version": "0.6.0",
+  "displayName": "Jinni: a terminal you talk to",
+  "description": "Type what you want in plain English and get the real command. 31,000+ commands across dozens of languages and tools. Learns your habits, reads your project, runs 100% locally.",
+  "version": "0.6.1",
   "publisher": "khadimsoft",
+  "author": { "name": "Muhammad Ammar Hussain", "url": "https://www.linkedin.com/in/muhammad-ammar-hussain-0a20bb326" },
   "license": "MIT",
   "icon": "icon.png",
   "galleryBanner": {

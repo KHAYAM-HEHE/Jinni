@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- New description and demo on the extension page.
+
 ## 0.6.0
 - Works with far more stacks: 40 more languages, about 45 project starters ("new nextjs app called shop") and about 90 more kinds of project folder (Rails, Laravel, Terraform, Helm, Elixir, Zig, uv, PlatformIO, Godot...).
 - A built-in library of about 31,000 documented commands answers what the hand-written recipes don't cover. It works offline.
