@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import functools
 import os
 import re
@@ -10,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from . import store
@@ -201,11 +203,13 @@ class Executor:
             val, literal = _unquote(m.group(2).strip(), self.flavor)
             os.environ[m.group(1)] = val if literal else os.path.expandvars(val)
             self.my_vars.add(m.group(1))
+            which.cache_clear()   # PATH may be different now
             return True, None
         m = re.fullmatch(r"(?:unset|Remove-Item\s+env:)\s*([A-Za-z_]\w*)", s, re.I)
         if m:
             os.environ.pop(m.group(1), None)
             self.my_vars.add(m.group(1))
+            which.cache_clear()   # PATH may be different now
             return True, None
 
         # virtualenv activation (would otherwise die with the subprocess)
@@ -219,11 +223,13 @@ class Executor:
             os.environ["PATH"] = bindir + os.pathsep + os.environ["_JINNI_OLD_PATH"]
             os.environ["VIRTUAL_ENV"] = venv
             self.my_vars |= {"PATH", "VIRTUAL_ENV"}
+            which.cache_clear()
             return True, f"activated {venv}"
         if low == "deactivate":
             if "_JINNI_OLD_PATH" in os.environ:
                 os.environ["PATH"] = os.environ.pop("_JINNI_OLD_PATH")
             os.environ.pop("VIRTUAL_ENV", None)
+            which.cache_clear()
             return True, None
         return False, None
 
@@ -257,12 +263,13 @@ class Executor:
             return [self.bash_exe, "-lc", command]
         raise ValueError(flavor)
 
-    def _native(self, command: str) -> tuple[str, dict]:
+    def _native(self, command: str, report: str) -> tuple[str, dict]:
         """A command for bash on Linux or macOS -> (what bash gets, its environment).
 
         Every command starts a login shell, whose profile files may set variables again: Debian's /etc/profile and
         macOS's path_helper rebuild PATH, which would undo an activated virtualenv. So what you set at the prompt is
         put back after them. The values travel in the environment, because everyone can read a command line.
+        On its way out bash writes the folder it ended up in to `report`, so `mkdir x && cd x` moves you too.
         """
         env, setup = dict(os.environ), []
         for name in sorted(self.my_vars):
@@ -271,13 +278,33 @@ class Executor:
                 setup.append(f'export {name}="$_JINNI_{name}"; unset _JINNI_{name}; ')
             else:
                 setup.append(f"unset {name}; ")
+        # the profile may have moved; `cd - && ls` needs to know where you were
+        setup.append(f"builtin cd -- {shlex.quote(os.getcwd())} 2>/dev/null; OLDPWD={shlex.quote(self.prev_dir)}; ")
+        setup.append("trap " + shlex.quote(f"printf '%s\\0' \"$PWD\" 2>/dev/null >| {shlex.quote(report)}") + " EXIT; ")
         return "".join(setup) + command, env
+
+    def _follow(self, report: str):
+        """Go where the command went. No report (it was killed, or `exec` replaced the shell): stay here."""
+        try:
+            with open(report, encoding="utf-8", errors="surrogateescape") as f:
+                there = f.read().split("\0")[0]
+            here = os.getcwd()
+            if there and not os.path.samefile(there, here):
+                os.chdir(there)
+                self.prev_dir = here
+        except OSError as ex:
+            log.debug("staying in this folder: %s", ex)
 
     def run(self, command: str, flavor: str | None = None) -> int:
         t = time.time()
-        env = None
+        env = report = None
         if (flavor or self.flavor) == "sh" and self.bash_style == "native":
-            command, env = self._native(command)
+            try:
+                fd, report = tempfile.mkstemp(prefix="jinni_")
+                os.close(fd)
+            except OSError as ex:   # a full disk must not stop you from freeing space
+                log.warning("cd inside a command won't be followed: %s", ex)
+            command, env = self._native(command, report or os.devnull)
         try:
             p = subprocess.Popen(self.argv(command, flavor), cwd=os.getcwd(), env=env)
             while True:
@@ -293,6 +320,10 @@ class Executor:
         except RuntimeError as ex:
             print(f"jinni: {ex}", file=sys.stderr)
             code = 127
+        if report:
+            self._follow(report)
+            with contextlib.suppress(OSError):
+                os.unlink(report)
         self.last_code = code
         self.last_duration = time.time() - t
         return code
