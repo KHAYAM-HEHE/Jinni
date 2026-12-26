@@ -1,6 +1,5 @@
 prompt_toolkit>=3.0
 numpy
-scikit-learn
 pygments
 tokenizers
 safetensors
