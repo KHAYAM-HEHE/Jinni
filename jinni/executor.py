@@ -393,6 +393,8 @@ class Executor:
     def available(self, word: str) -> bool:
         """Is `word` something this shell can run (program on PATH, builtin, cmdlet/alias)?"""
         low = word.lower()
+        if self.flavor == "sh" and self.bash_style == "native":   # no `copy`, `move` or `del` here
+            return low in UNIVERSAL or low in SH_BUILTINS or bool(which(word))
         if low in UNIVERSAL or low in CMD_BUILTINS or low in PS_ALIASES or low in self.ps_commands:
             return True
         if self.flavor == "sh" and low in SH_BUILTINS:

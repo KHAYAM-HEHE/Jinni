@@ -8,6 +8,7 @@ macOS's path_helper do) and moves to another folder.
 
 import io
 import os
+import shutil
 import sys
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -183,6 +184,15 @@ run("popd")
 ok(at(), "and back again")
 good, said = run("popd")
 ok(not good and at() and "stack empty" in said, f"nothing left to pop: {said!r}")
+
+# ---------------- cmd and PowerShell names aren't commands here
+os.chdir(mkdir("files"))
+open("notes.txt", "w").close()
+for word in ("copy", "xcopy", "gci", "robocopy"):
+    ok(ex.available(word) == bool(shutil.which(word)), f"available({word!r})")
+ok(ex.available("cp") and ex.available("export"), "programs and builtins are")
+found = [c.command for c in sh.suggest("copy notes.txt backup.txt")]
+ok(found[:1] == ["cp notes.txt backup.txt"] and ("copy notes.txt backup.txt" not in found or shutil.which("copy")), f"suggestions: {found}")
 
 print(f"\nunix shell: {count - len(fails)}/{count} checks passed")
 sys.exit(1 if fails else 0)
