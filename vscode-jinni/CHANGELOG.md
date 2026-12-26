@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 Linux and macOS:
 - An activated virtualenv is really used. Before, the profile files reset PATH for every command, so `python3` was still the system one. Variables you `export` are kept in the same way.
