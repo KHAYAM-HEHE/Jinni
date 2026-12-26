@@ -20,7 +20,7 @@ There's no cloud and no API key, and nothing leaves your machine. Jinni combines
 **VS Code (easiest).** Download `jinni-terminal-<version>.vsix` from [Releases](https://github.com/KHAYAM-HEHE/Jinni/releases) and install it:
 
 ```
-code --install-extension jinni-terminal-0.6.0.vsix
+code --install-extension jinni-terminal-0.6.2.vsix
 ```
 
 or open the Extensions view, click **…**, then **Install from VSIX…**. Then pick **Jinni** in the terminal **+ ▾** menu (or press `Ctrl+Alt+K`). The first launch sets up its own private Python environment, which takes about a minute. You only need [Python 3.10+](https://www.python.org/downloads/) installed.

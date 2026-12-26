@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jinni-shell"              # `jinni` is taken on PyPI; the command and the import name are still `jinni`
-version = "0.6.0"
+version = "0.6.2"
 description = "A local, natural-language shell: type what you want, get a faded ghost command, press → to make it real. Learns your habits, reads your project, runs offline."
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"      # the code is MIT; the bundled command examples are CC BY 4.0 (THIRD_PARTY.md)
