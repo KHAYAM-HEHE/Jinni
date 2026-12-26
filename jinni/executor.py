@@ -92,6 +92,32 @@ def _unquote(s: str, flavor: str) -> tuple[str, bool]:
     return s.strip("\"'"), False
 
 
+_EXPANDS = re.compile(r"[\\`*?\[{]|\$\(")
+
+
+def _needs_bash(line: str) -> bool:
+    """`cd My\\ Folder`, `cd $(git rev-parse --show-toplevel)`, `export A=1 B=2`, `export DAY=$(date)`: only bash can say
+    what these mean. It runs them, and Jinni picks up the folder and the variables afterwards (Executor._follow)."""
+    if re.match(r"(?:cd|pushd)\s", line):
+        return bool(_EXPANDS.search(re.sub(r"'[^']*'|\\'", "_", line)))
+    m = re.match(r"export\s+[A-Za-z_]\w*=(.*)", line, re.S)
+    if not m:
+        return False
+    value = m.group(1)
+    if re.fullmatch(r"'[^']*'(?:\\''[^']*')*", value):
+        return False
+    return not re.fullmatch(r'"[^"]*"|[^\s"\'~#]*', value) or bool(_EXPANDS.search(value)) \
+        or any(name not in os.environ for name in re.findall(r"\$(\w+)", value))
+
+
+def _exported(command: str) -> list[str]:
+    """The variables an `export A=1 B="x y"` at the start of a command sets."""
+    if not re.match(r"export\s", command.lstrip()):
+        return []
+    bare = re.sub(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|\$\([^()]*\)|`[^`]*`", "_", command, flags=re.S)
+    return re.findall(r"\s([A-Za-z_]\w*)=", re.split(r"[;&|\n]", bare.strip(), maxsplit=1)[0])
+
+
 def detect_powershell() -> str:
     return shutil.which("pwsh") or shutil.which("powershell") or "powershell"
 
@@ -163,6 +189,10 @@ class Executor:
         if "&&" in bare or "||" in bare or ";" in bare and not s.lower().startswith(("$env:", "set ")):
             return False, None
         low = s.lower()
+        if self.flavor == "sh" and self.bash_style == "native":
+            if _needs_bash(s):
+                return False, None
+            os.environ["PWD"] = os.getcwd()   # for `cd $PWD/x`
 
         m = re.fullmatch(r"(?:cd|chdir|set-location|sl|pushd)(?:\s+/d)?(?:\s+(?:-path\s+)?(.+))?", s, re.I)
         if m:
@@ -205,10 +235,11 @@ class Executor:
             self.my_vars.add(m.group(1))
             which.cache_clear()   # PATH may be different now
             return True, None
-        m = re.fullmatch(r"(?:unset|Remove-Item\s+env:)\s*([A-Za-z_]\w*)", s, re.I)
+        m = re.fullmatch(r"(?:unset(?:\s+-v)?\s|Remove-Item\s+env:)\s*([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)", s, re.I)
         if m:
-            os.environ.pop(m.group(1), None)
-            self.my_vars.add(m.group(1))
+            for name in m.group(1).split():
+                os.environ.pop(name, None)
+                self.my_vars.add(name)
             which.cache_clear()   # PATH may be different now
             return True, None
 
@@ -269,7 +300,8 @@ class Executor:
         Every command starts a login shell, whose profile files may set variables again: Debian's /etc/profile and
         macOS's path_helper rebuild PATH, which would undo an activated virtualenv. So what you set at the prompt is
         put back after them. The values travel in the environment, because everyone can read a command line.
-        On its way out bash writes the folder it ended up in to `report`, so `mkdir x && cd x` moves you too.
+        On its way out bash writes the folder it ended up in to `report`, so `mkdir x && cd x` moves you too, followed
+        by the variables an `export` set.
         """
         env, setup = dict(os.environ), []
         for name in sorted(self.my_vars):
@@ -280,14 +312,22 @@ class Executor:
                 setup.append(f"unset {name}; ")
         # the profile may have moved; `cd - && ls` needs to know where you were
         setup.append(f"builtin cd -- {shlex.quote(os.getcwd())} 2>/dev/null; OLDPWD={shlex.quote(self.prev_dir)}; ")
-        setup.append("trap " + shlex.quote(f"printf '%s\\0' \"$PWD\" 2>/dev/null >| {shlex.quote(report)}") + " EXIT; ")
+        found = "".join(f' ${{{name}+"{name}=${name}"}}' for name in _exported(command))
+        setup.append("trap " + shlex.quote(f"printf '%s\\0' \"$PWD\"{found} 2>/dev/null >| {shlex.quote(report)}") + " EXIT; ")
         return "".join(setup) + command, env
 
     def _follow(self, report: str):
-        """Go where the command went. No report (it was killed, or `exec` replaced the shell): stay here."""
+        """Go where the command went, and keep what it exported. No report (it was killed, or `exec` replaced the
+        shell): stay here."""
         try:
-            with open(report, encoding="utf-8", errors="surrogateescape") as f:
-                there = f.read().split("\0")[0]
+            with open(report, encoding="utf-8", errors="surrogateescape", newline="") as f:
+                there, *found = f.read().split("\0")
+            for item in found:
+                name, eq, value = item.partition("=")
+                if eq:
+                    os.environ[name] = value
+                    self.my_vars.add(name)
+                    which.cache_clear()
             here = os.getcwd()
             if there and not os.path.samefile(there, here):
                 os.chdir(there)

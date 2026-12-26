@@ -144,5 +144,30 @@ before = {n for n in os.listdir(t) if n.startswith("jinni_")}
 run("cd new && true")
 ok({n for n in os.listdir(t) if n.startswith("jinni_")} <= before, "no temporary files left behind")
 
+# ---------------- words only bash can work out
+os.chdir(WORK)
+mkdir("My Folder")
+mkdir("src-main")
+os.environ["JT_DIR"] = "new"
+for line, where in ((r"cd My\ Folder", "My Folder"), ("cd $(echo new)", "new"), ("cd `echo new`", "new"), ("cd src*", "src-main"),
+                    ("cd ${JT_DIR}", "new"), ("cd $JT_DIR/inner", "new/inner"), ('cd "My Folder"', "My Folder"),
+                    ("cd My Folder", "My Folder"), ("cd $PWD/new", "new")):
+    os.chdir(WORK)
+    run(line)
+    ok(at(*where.split("/")), f"{line}: {os.getcwd()}")
+os.chdir(WORK)
+good, _ = run("cd $(echo nowhere)")
+ok(not good and at(), "a cd bash refuses")
+for line, want in (("export JA=1 JB=2", "1|2"), ('export JA="x y" JB=\'$z\'', "x y|$z"), ("export JA=$(echo hi)", "hi|"),
+                   ("export JA=$JT_NOT_SET:/x", ":/x|"), ("export JA=~/bin", HOME + "/bin|"), (r"export JA=a\ b", "a b|"),
+                   ("export JA=1 && export JB=2", "1|"), ("export JA='it'\\''s'", "it's|"), ('export JA="$HOME/x"', HOME + "/x|"),
+                   ("export JA=$(printf 'two\nlines')", "two\nlines|"), ("export JA= JB=2", "|2"),
+                   ("export JA=1 # JB=2", "1|")):
+    run("unset JA JB")
+    ok("JA" not in os.environ and "JB" not in os.environ, "unset takes several names")
+    run(line)
+    got = output('echo "$JA|$JB"')
+    ok(got == want, f"{line}: {got!r}")
+
 print(f"\nunix shell: {count - len(fails)}/{count} checks passed")
 sys.exit(1 if fails else 0)
