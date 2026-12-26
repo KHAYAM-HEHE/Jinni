@@ -67,6 +67,9 @@ Jinni - say what you want, get a real command.
 """
 
 
+# how a builtin's message starts when it failed
+BUILTIN_ERRORS = ("cd: ", "activate: ")
+
 # words that show up in sentences, almost never as arguments
 PROSE_WORDS = {"on", "to", "the", "a", "an", "my", "for", "with", "into", "in", "of", "please", "me", "it", "this",
                "that", "and", "is", "are", "from", "how", "what", "which", "why"}
@@ -651,7 +654,9 @@ class Shell:
     def _turn(self) -> bool:
         """One prompt: read a line and act on it. False = leave."""
         ghost, self.pending_ghost = self.pending_ghost, None
+        self._check_cwd()
         res = self.ui.read(ghost=ghost)
+        self._check_cwd()   # another terminal may have deleted it while you were typing
         if res.kind == "eof":
             return False
         if res.kind == "internal":
@@ -663,12 +668,18 @@ class Shell:
             self.run_command(res.text, res.query, res.cand)
         return True
 
+    def _check_cwd(self):
+        moved = self.executor.check_cwd()
+        if moved:
+            print(f"jinni: the folder you were in is gone; now in {moved}")
+
     def run_command(self, command: str, query: str | None = None, cand: Candidate | None = None):
         cwd = os.getcwd()
         if self.usercmds.is_call(command):
             ok = self.run_user(command)
         else:
             ok = self._run_one(command, self.flavor)
+        self._check_cwd()   # the command may have deleted it
         if command.strip():
             self.ran.append((command.strip(), self.flavor))
             del self.ran[:-50]
@@ -718,7 +729,7 @@ class Shell:
         if handled:
             if msg:
                 print(msg)
-            self.executor.last_code = 0 if not (msg and ("no such" in msg or "no virtualenv" in msg)) else 1
+            self.executor.last_code = 1 if msg and msg.startswith(BUILTIN_ERRORS) else 0
         else:
             code = self.executor.run(command, flavor)
             if code != 0:

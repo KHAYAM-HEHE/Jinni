@@ -92,6 +92,9 @@ jobs:
       - name: Your own commands
         if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_usercmds.py
+      - name: Folders, variables and virtualenvs, like in a real bash
+        if: ${{ !cancelled() }}   # one run shows every failure
+        run: python tests/test_unix_shell.py
       - name: Hostile names can't run code
         if: ${{ !cancelled() }}   # one run shows every failure
         run: python tests/test_quoting.py sh

@@ -97,6 +97,8 @@ def detect_powershell() -> str:
 class Executor:
     def __init__(self, flavor: str):
         self.flavor = flavor
+        self._here = os.environ.get("PWD") or os.path.expanduser("~")   # the last folder known to exist
+        self.check_cwd()
         self.prev_dir = os.getcwd()
         self.ps_exe = detect_powershell() if IS_WIN else (shutil.which("pwsh") or "pwsh")
         self.bash_exe, self.bash_style, self.wsl_distro = detect_bash()
@@ -124,6 +126,30 @@ class Executor:
         except (OSError, ValueError, subprocess.SubprocessError) as ex:
             log.warning("could not list PowerShell commands: %s", ex)
 
+    def check_cwd(self) -> str | None:
+        """On Linux and macOS the folder you're in can be deleted, and then nothing works, not even `cd ..`.
+
+        Moves to the closest folder that is still there and returns it, or None if nothing was wrong.
+        """
+        try:
+            self._here = os.getcwd()
+            return None
+        except OSError:
+            pass
+        d = self._here
+        while True:
+            parent = os.path.dirname(d)
+            try:
+                os.chdir(d)
+                break
+            except OSError:
+                if parent == d:
+                    os.chdir(os.path.expanduser("~"))
+                    break
+                d = parent
+        self._here = os.getcwd()
+        return self._here
+
     # ------------------------------------------------ builtins
     def try_builtin(self, line: str) -> tuple[bool, str | None]:
         """Handle commands that must affect *this* process. Returns (handled, message)."""
@@ -148,8 +174,12 @@ class Executor:
                 target = self._expand_path(target)
             if not os.path.isdir(target):
                 return True, f"cd: no such directory: {target}"
-            self.prev_dir = os.getcwd()
-            os.chdir(target)
+            here = os.getcwd()
+            try:
+                os.chdir(target)
+            except OSError as ex:   # it exists, but you may not enter it
+                return True, f"cd: {(ex.strerror or str(ex)).lower()}: {target}"
+            self.prev_dir = here
             return True, None
         if low in ("cd..", "cd\\"):
             self.prev_dir = os.getcwd()
