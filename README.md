@@ -167,7 +167,7 @@ Other behaviour:
 - **Raw commands work as usual.** `git status`, `dir /b`, `Get-Process` and `ls -la` run directly. To force raw mode, prefix the line with `!`. To force suggestions, prefix it with `?`.
 - **Destructive suggestions need two presses.** Deleting, killing, `git reset --hard`, force pushes, `terraform destroy`, `kubectl delete`, `curl … | sh` and `>` onto an existing file all need **⏎** twice. A command you type yourself and run directly is not held up. Destructive recipes are only suggested when your request uses a destructive word (delete, kill, wipe…).
 - **Missing slots appear as placeholders.** For example, `<file>` is highlighted and Jinni won't run the command until you fill it in (**tab** jumps to it).
-- **Builtins act on the shell itself.** These are `cd` (including `cd -`, `cd /d`, `Set-Location`), `set X=Y`, `$env:X = ...`, `export X=Y`, and venv `activate`/`deactivate`. They update Jinni's own state, just like a real shell.
+- **Builtins act on the shell itself.** These are `cd` (including `cd -`, `cd /d`, `Set-Location`), `set X=Y`, `$env:X = ...`, `export X=Y`, and venv `activate`/`deactivate`. They update Jinni's own state, just like a real shell. On Linux and macOS that includes `pushd`/`popd`, a `cd` inside a longer command (`mkdir app && cd app`), and anything bash has to work out first (`cd $(git rev-parse --show-toplevel)`, `export A=1 B=2`).
 
 Suggestion sources, as listed by `jinni -q`: `•` one of Jinni's own recipes, `◦` an example from the library, `★` something you ran before, `◆` this folder's project, `↻` your habits, `✚` a typo fix, `⚙` one of your own commands, `›` your own command line as typed, and `✦` the local language model.
 
@@ -241,6 +241,7 @@ To switch, set `"llm_model"` in `~/.jinni/config.json`. The model's output is al
 ```
 python tests/test_ui_flow.py        # drives the 3-stage UI with simulated keystrokes
 python tests/test_executor.py       # cmd / PowerShell / bash execution + builtins + classifier
+python tests/test_unix_shell.py     # Linux / macOS: folders, variables and virtualenvs behave like in a real bash
 python tests/test_memory.py         # personal memory ranks your past choices first
 python tests/test_usercmds.py       # your own commands (:def combos), :teach, per-folder memory
 python tests/test_context.py        # project awareness, typo fixes, next-command prediction, memory analogy

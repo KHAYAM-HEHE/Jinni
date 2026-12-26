@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import functools
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from . import store
@@ -75,7 +78,6 @@ def detect_bash() -> tuple[str | None, str, str | None]:
 def _unquote(s: str, flavor: str) -> tuple[str, bool]:
     """Undo quoting.py: -> (text, was it in single quotes, so nothing in it expands)."""
     if flavor == "sh" and "'" in s and s[0] not in "\"$":
-        import shlex
         try:
             parts = shlex.split(s)
             if len(parts) == 1:
@@ -90,6 +92,32 @@ def _unquote(s: str, flavor: str) -> tuple[str, bool]:
     return s.strip("\"'"), False
 
 
+_EXPANDS = re.compile(r"[\\`*?\[{]|\$\(")
+
+
+def _needs_bash(line: str) -> bool:
+    """`cd My\\ Folder`, `cd $(git rev-parse --show-toplevel)`, `export A=1 B=2`, `export DAY=$(date)`: only bash can say
+    what these mean. It runs them, and Jinni picks up the folder and the variables afterwards (Executor._follow)."""
+    if re.match(r"cd\s", line):
+        return bool(_EXPANDS.search(re.sub(r"'[^']*'|\\'", "_", line)))
+    m = re.match(r"export\s+[A-Za-z_]\w*=(.*)", line, re.S)
+    if not m:
+        return False
+    value = m.group(1)
+    if re.fullmatch(r"'[^']*'(?:\\''[^']*')*", value):
+        return False
+    return not re.fullmatch(r'"[^"]*"|[^\s"\'~#]*', value) or bool(_EXPANDS.search(value)) \
+        or any(name not in os.environ for name in re.findall(r"\$(\w+)", value))
+
+
+def _exported(command: str) -> list[str]:
+    """The variables an `export A=1 B="x y"` at the start of a command sets."""
+    if not re.match(r"export\s", command.lstrip()):
+        return []
+    bare = re.sub(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|\$\([^()]*\)|`[^`]*`", "_", command, flags=re.S)
+    return re.findall(r"\s([A-Za-z_]\w*)=", re.split(r"[;&|\n]", bare.strip(), maxsplit=1)[0])
+
+
 def detect_powershell() -> str:
     return shutil.which("pwsh") or shutil.which("powershell") or "powershell"
 
@@ -97,6 +125,8 @@ def detect_powershell() -> str:
 class Executor:
     def __init__(self, flavor: str):
         self.flavor = flavor
+        self._here = os.environ.get("PWD") or os.path.expanduser("~")   # the last folder known to exist
+        self.check_cwd()
         self.prev_dir = os.getcwd()
         self.ps_exe = detect_powershell() if IS_WIN else (shutil.which("pwsh") or "pwsh")
         self.bash_exe, self.bash_style, self.wsl_distro = detect_bash()
@@ -104,6 +134,8 @@ class Executor:
         slots.BASH_STYLE = self.bash_style
         self.last_code = 0
         self.last_duration = 0.0
+        self.dir_stack: list[str] = []   # pushd / popd
+        self.my_vars: set[str] = set()   # variables you set at the prompt (see _native)
         self.ps_commands: set[str] = set()
 
     def load_ps_commands(self, cache_path: str):
@@ -124,6 +156,30 @@ class Executor:
         except (OSError, ValueError, subprocess.SubprocessError) as ex:
             log.warning("could not list PowerShell commands: %s", ex)
 
+    def check_cwd(self) -> str | None:
+        """On Linux and macOS the folder you're in can be deleted, and then nothing works, not even `cd ..`.
+
+        Moves to the closest folder that is still there and returns it, or None if nothing was wrong.
+        """
+        try:
+            self._here = os.getcwd()
+            return None
+        except OSError:
+            pass
+        d = self._here
+        while True:
+            parent = os.path.dirname(d)
+            try:
+                os.chdir(d)
+                break
+            except OSError:
+                if parent == d:
+                    os.chdir(os.path.expanduser("~"))
+                    break
+                d = parent
+        self._here = os.getcwd()
+        return self._here
+
     # ------------------------------------------------ builtins
     def try_builtin(self, line: str) -> tuple[bool, str | None]:
         """Handle commands that must affect *this* process. Returns (handled, message)."""
@@ -134,10 +190,20 @@ class Executor:
         if "&&" in bare or "||" in bare or ";" in bare and not s.lower().startswith(("$env:", "set ")):
             return False, None
         low = s.lower()
+        if self.flavor == "sh" and self.bash_style == "native":
+            if _needs_bash(s):
+                return False, None
+            os.environ["PWD"] = os.getcwd()   # for `cd $PWD/x`
 
         m = re.fullmatch(r"(?:cd|chdir|set-location|sl|pushd)(?:\s+/d)?(?:\s+(?:-path\s+)?(.+))?", s, re.I)
         if m:
             target, literal = _unquote((m.group(1) or "").strip(), self.flavor)
+            push = low.startswith("pushd") and self.flavor == "sh"
+            if push and not target:   # a bare pushd swaps the two newest folders
+                if not self.dir_stack:
+                    return True, "pushd: no other directory"
+                target, literal = self.dir_stack[-1], True
+                push = "swap"
             if not target:
                 if self.flavor == "cmd":
                     return True, os.getcwd()
@@ -148,8 +214,26 @@ class Executor:
                 target = self._expand_path(target)
             if not os.path.isdir(target):
                 return True, f"cd: no such directory: {target}"
-            self.prev_dir = os.getcwd()
-            os.chdir(target)
+            here = os.getcwd()
+            try:
+                os.chdir(target)
+            except OSError as ex:   # it exists, but you may not enter it
+                return True, f"cd: {(ex.strerror or str(ex)).lower()}: {target}"
+            self.prev_dir = here
+            if push == "swap":
+                self.dir_stack.pop()
+            if push:
+                self.dir_stack.append(here)
+            return True, None
+        if low == "popd" and self.flavor == "sh":
+            if not self.dir_stack:
+                return True, "popd: directory stack empty"
+            here, target = os.getcwd(), self.dir_stack.pop()
+            try:
+                os.chdir(target)
+            except OSError as ex:
+                return True, f"popd: {(ex.strerror or str(ex)).lower()}: {target}"
+            self.prev_dir = here
             return True, None
         if low in ("cd..", "cd\\"):
             self.prev_dir = os.getcwd()
@@ -169,10 +253,15 @@ class Executor:
         if m:
             val, literal = _unquote(m.group(2).strip(), self.flavor)
             os.environ[m.group(1)] = val if literal else os.path.expandvars(val)
+            self.my_vars.add(m.group(1))
+            which.cache_clear()   # PATH may be different now
             return True, None
-        m = re.fullmatch(r"(?:unset|Remove-Item\s+env:)\s*([A-Za-z_]\w*)", s, re.I)
+        m = re.fullmatch(r"(?:unset(?:\s+-v)?\s|Remove-Item\s+env:)\s*([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)", s, re.I)
         if m:
-            os.environ.pop(m.group(1), None)
+            for name in m.group(1).split():
+                os.environ.pop(name, None)
+                self.my_vars.add(name)
+            which.cache_clear()   # PATH may be different now
             return True, None
 
         # virtualenv activation (would otherwise die with the subprocess)
@@ -185,11 +274,14 @@ class Executor:
             os.environ["_JINNI_OLD_PATH"] = os.environ.get("_JINNI_OLD_PATH", os.environ.get("PATH", ""))
             os.environ["PATH"] = bindir + os.pathsep + os.environ["_JINNI_OLD_PATH"]
             os.environ["VIRTUAL_ENV"] = venv
+            self.my_vars |= {"PATH", "VIRTUAL_ENV"}
+            which.cache_clear()
             return True, f"activated {venv}"
         if low == "deactivate":
             if "_JINNI_OLD_PATH" in os.environ:
                 os.environ["PATH"] = os.environ.pop("_JINNI_OLD_PATH")
             os.environ.pop("VIRTUAL_ENV", None)
+            which.cache_clear()
             return True, None
         return False, None
 
@@ -223,10 +315,59 @@ class Executor:
             return [self.bash_exe, "-lc", command]
         raise ValueError(flavor)
 
+    def _native(self, command: str, report: str) -> tuple[str, dict]:
+        """A command for bash on Linux or macOS -> (what bash gets, its environment).
+
+        Every command starts a login shell, whose profile files may set variables again: Debian's /etc/profile and
+        macOS's path_helper rebuild PATH, which would undo an activated virtualenv. So what you set at the prompt is
+        put back after them. The values travel in the environment, because everyone can read a command line.
+        On its way out bash writes the folder it ended up in to `report`, so `mkdir x && cd x` moves you too, followed
+        by the variables an `export` set.
+        """
+        env, setup = dict(os.environ), []
+        for name in sorted(self.my_vars):
+            if name in env:
+                env["_JINNI_" + name] = env[name]
+                setup.append(f'export {name}="$_JINNI_{name}"; unset _JINNI_{name}; ')
+            else:
+                setup.append(f"unset {name}; ")
+        # the profile may have moved; `cd - && ls` needs to know where you were
+        setup.append(f"builtin cd -- {shlex.quote(os.getcwd())} 2>/dev/null; OLDPWD={shlex.quote(self.prev_dir)}; ")
+        found = "".join(f' ${{{name}+"{name}=${name}"}}' for name in _exported(command))
+        setup.append("trap " + shlex.quote(f"printf '%s\\0' \"$PWD\"{found} 2>/dev/null >| {shlex.quote(report)}") + " EXIT; ")
+        return "".join(setup) + command, env
+
+    def _follow(self, report: str):
+        """Go where the command went, and keep what it exported. No report (it was killed, or `exec` replaced the
+        shell): stay here."""
+        try:
+            with open(report, encoding="utf-8", errors="surrogateescape", newline="") as f:
+                there, *found = f.read().split("\0")
+            for item in found:
+                name, eq, value = item.partition("=")
+                if eq:
+                    os.environ[name] = value
+                    self.my_vars.add(name)
+                    which.cache_clear()
+            here = os.getcwd()
+            if there and not os.path.samefile(there, here):
+                os.chdir(there)
+                self.prev_dir = here
+        except OSError as ex:
+            log.debug("staying in this folder: %s", ex)
+
     def run(self, command: str, flavor: str | None = None) -> int:
         t = time.time()
+        env = report = None
+        if (flavor or self.flavor) == "sh" and self.bash_style == "native":
+            try:
+                fd, report = tempfile.mkstemp(prefix="jinni_")
+                os.close(fd)
+            except OSError as ex:   # a full disk must not stop you from freeing space
+                log.warning("cd inside a command won't be followed: %s", ex)
+            command, env = self._native(command, report or os.devnull)
         try:
-            p = subprocess.Popen(self.argv(command, flavor), cwd=os.getcwd())
+            p = subprocess.Popen(self.argv(command, flavor), cwd=os.getcwd(), env=env)
             while True:
                 try:
                     code = p.wait()
@@ -240,6 +381,10 @@ class Executor:
         except RuntimeError as ex:
             print(f"jinni: {ex}", file=sys.stderr)
             code = 127
+        if report:
+            self._follow(report)
+            with contextlib.suppress(OSError):
+                os.unlink(report)
         self.last_code = code
         self.last_duration = time.time() - t
         return code
@@ -248,6 +393,8 @@ class Executor:
     def available(self, word: str) -> bool:
         """Is `word` something this shell can run (program on PATH, builtin, cmdlet/alias)?"""
         low = word.lower()
+        if self.flavor == "sh" and self.bash_style == "native":   # no `copy`, `move` or `del` here
+            return low in UNIVERSAL or low in SH_BUILTINS or bool(which(word))
         if low in UNIVERSAL or low in CMD_BUILTINS or low in PS_ALIASES or low in self.ps_commands:
             return True
         if self.flavor == "sh" and low in SH_BUILTINS:
