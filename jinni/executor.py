@@ -6,6 +6,7 @@ import base64
 import functools
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -75,7 +76,6 @@ def detect_bash() -> tuple[str | None, str, str | None]:
 def _unquote(s: str, flavor: str) -> tuple[str, bool]:
     """Undo quoting.py: -> (text, was it in single quotes, so nothing in it expands)."""
     if flavor == "sh" and "'" in s and s[0] not in "\"$":
-        import shlex
         try:
             parts = shlex.split(s)
             if len(parts) == 1:
@@ -106,6 +106,7 @@ class Executor:
         slots.BASH_STYLE = self.bash_style
         self.last_code = 0
         self.last_duration = 0.0
+        self.my_vars: set[str] = set()   # variables you set at the prompt (see _native)
         self.ps_commands: set[str] = set()
 
     def load_ps_commands(self, cache_path: str):
@@ -199,10 +200,12 @@ class Executor:
         if m:
             val, literal = _unquote(m.group(2).strip(), self.flavor)
             os.environ[m.group(1)] = val if literal else os.path.expandvars(val)
+            self.my_vars.add(m.group(1))
             return True, None
         m = re.fullmatch(r"(?:unset|Remove-Item\s+env:)\s*([A-Za-z_]\w*)", s, re.I)
         if m:
             os.environ.pop(m.group(1), None)
+            self.my_vars.add(m.group(1))
             return True, None
 
         # virtualenv activation (would otherwise die with the subprocess)
@@ -215,6 +218,7 @@ class Executor:
             os.environ["_JINNI_OLD_PATH"] = os.environ.get("_JINNI_OLD_PATH", os.environ.get("PATH", ""))
             os.environ["PATH"] = bindir + os.pathsep + os.environ["_JINNI_OLD_PATH"]
             os.environ["VIRTUAL_ENV"] = venv
+            self.my_vars |= {"PATH", "VIRTUAL_ENV"}
             return True, f"activated {venv}"
         if low == "deactivate":
             if "_JINNI_OLD_PATH" in os.environ:
@@ -253,10 +257,29 @@ class Executor:
             return [self.bash_exe, "-lc", command]
         raise ValueError(flavor)
 
+    def _native(self, command: str) -> tuple[str, dict]:
+        """A command for bash on Linux or macOS -> (what bash gets, its environment).
+
+        Every command starts a login shell, whose profile files may set variables again: Debian's /etc/profile and
+        macOS's path_helper rebuild PATH, which would undo an activated virtualenv. So what you set at the prompt is
+        put back after them. The values travel in the environment, because everyone can read a command line.
+        """
+        env, setup = dict(os.environ), []
+        for name in sorted(self.my_vars):
+            if name in env:
+                env["_JINNI_" + name] = env[name]
+                setup.append(f'export {name}="$_JINNI_{name}"; unset _JINNI_{name}; ')
+            else:
+                setup.append(f"unset {name}; ")
+        return "".join(setup) + command, env
+
     def run(self, command: str, flavor: str | None = None) -> int:
         t = time.time()
+        env = None
+        if (flavor or self.flavor) == "sh" and self.bash_style == "native":
+            command, env = self._native(command)
         try:
-            p = subprocess.Popen(self.argv(command, flavor), cwd=os.getcwd())
+            p = subprocess.Popen(self.argv(command, flavor), cwd=os.getcwd(), env=env)
             while True:
                 try:
                     code = p.wait()
