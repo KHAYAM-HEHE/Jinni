@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Linux and macOS:
+- An activated virtualenv is really used. Before, the profile files reset PATH for every command, so `python3` was still the system one. Variables you `export` are kept in the same way.
+- `mkdir app && cd app` (and any other `cd` inside a longer command) moves you there.
+- `cd My\ Folder`, `cd $(…)`, `cd src*`, `export A=1 B=2`, `export DAY=$(date)` and `unset A B` work. So does `popd`.
+- A folder you can't enter, or one that gets deleted while you're in it, no longer breaks the prompt.
+- `copy`, `move` and other Windows names are no longer offered as commands in bash.
+
 ## 0.6.1
 
 - New description and demo on the extension page.
