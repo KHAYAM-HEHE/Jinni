@@ -98,7 +98,7 @@ _EXPANDS = re.compile(r"[\\`*?\[{]|\$\(")
 def _needs_bash(line: str) -> bool:
     """`cd My\\ Folder`, `cd $(git rev-parse --show-toplevel)`, `export A=1 B=2`, `export DAY=$(date)`: only bash can say
     what these mean. It runs them, and Jinni picks up the folder and the variables afterwards (Executor._follow)."""
-    if re.match(r"(?:cd|pushd)\s", line):
+    if re.match(r"cd\s", line):
         return bool(_EXPANDS.search(re.sub(r"'[^']*'|\\'", "_", line)))
     m = re.match(r"export\s+[A-Za-z_]\w*=(.*)", line, re.S)
     if not m:
@@ -134,6 +134,7 @@ class Executor:
         slots.BASH_STYLE = self.bash_style
         self.last_code = 0
         self.last_duration = 0.0
+        self.dir_stack: list[str] = []   # pushd / popd
         self.my_vars: set[str] = set()   # variables you set at the prompt (see _native)
         self.ps_commands: set[str] = set()
 
@@ -197,6 +198,12 @@ class Executor:
         m = re.fullmatch(r"(?:cd|chdir|set-location|sl|pushd)(?:\s+/d)?(?:\s+(?:-path\s+)?(.+))?", s, re.I)
         if m:
             target, literal = _unquote((m.group(1) or "").strip(), self.flavor)
+            push = low.startswith("pushd") and self.flavor == "sh"
+            if push and not target:   # a bare pushd swaps the two newest folders
+                if not self.dir_stack:
+                    return True, "pushd: no other directory"
+                target, literal = self.dir_stack[-1], True
+                push = "swap"
             if not target:
                 if self.flavor == "cmd":
                     return True, os.getcwd()
@@ -212,6 +219,20 @@ class Executor:
                 os.chdir(target)
             except OSError as ex:   # it exists, but you may not enter it
                 return True, f"cd: {(ex.strerror or str(ex)).lower()}: {target}"
+            self.prev_dir = here
+            if push == "swap":
+                self.dir_stack.pop()
+            if push:
+                self.dir_stack.append(here)
+            return True, None
+        if low == "popd" and self.flavor == "sh":
+            if not self.dir_stack:
+                return True, "popd: directory stack empty"
+            here, target = os.getcwd(), self.dir_stack.pop()
+            try:
+                os.chdir(target)
+            except OSError as ex:
+                return True, f"popd: {(ex.strerror or str(ex)).lower()}: {target}"
             self.prev_dir = here
             return True, None
         if low in ("cd..", "cd\\"):

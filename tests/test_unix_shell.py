@@ -169,5 +169,20 @@ for line, want in (("export JA=1 JB=2", "1|2"), ('export JA="x y" JB=\'$z\'', "x
     got = output('echo "$JA|$JB"')
     ok(got == want, f"{line}: {got!r}")
 
+# ---------------- pushd and popd
+os.chdir(WORK)
+run("pushd new")
+run("pushd inner")
+ok(at("new", "inner"), "pushd goes there")
+run("pushd")
+ok(at("new"), "a bare pushd swaps")
+run("pushd")
+run("popd")
+ok(at("new"), "popd goes back")
+run("popd")
+ok(at(), "and back again")
+good, said = run("popd")
+ok(not good and at() and "stack empty" in said, f"nothing left to pop: {said!r}")
+
 print(f"\nunix shell: {count - len(fails)}/{count} checks passed")
 sys.exit(1 if fails else 0)

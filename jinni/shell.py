@@ -68,7 +68,7 @@ Jinni - say what you want, get a real command.
 
 
 # how a builtin's message starts when it failed
-BUILTIN_ERRORS = ("cd: ", "activate: ")
+BUILTIN_ERRORS = ("cd: ", "pushd: ", "popd: ", "activate: ")
 
 # words that show up in sentences, almost never as arguments
 PROSE_WORDS = {"on", "to", "the", "a", "an", "my", "for", "with", "into", "in", "of", "please", "me", "it", "this",
